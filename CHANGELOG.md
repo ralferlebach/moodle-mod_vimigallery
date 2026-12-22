@@ -2,7 +2,10 @@
 
 
 
-## Unreleased
+## 1.1.0-dev (in development)
+
+- Development line after 1.0.0: MATURITY_ALPHA, release 1.1.0-dev. Version
+  numbers now advance with every delivered build.
 
 ### Added
 - A display-check gallery in the Playwright seed holds one map in snapshot

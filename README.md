@@ -27,8 +27,8 @@ Requirements
 
 This plugin requires Moodle 4.5+
 
-It also requires the ViMi Pad activity, declared as a dependency in version.php and installed in the
-same version (currently 1.0.0 / 2026100500):
+It also requires the ViMi Pad activity, declared as a dependency in version.php. Install both from the same release:
+every build pins the activity build it was tested against:
 
 * **mod_vimipad (ViMi Pad)** - required dependency: the gallery renders through its embeddable read-only editor and validates through its map API\
   https://github.com/ralferlebach/moodle-mod_vimipad
