@@ -54,6 +54,7 @@ $string['displaymode_page'] = 'På en egen side (lenke og beskrivelse)';
 $string['emptycomment'] = 'Kommentaren er tom.';
 $string['enablecompare'] = 'Aktiver sammenligning side ved side';
 $string['enablecompare_help'] = 'Når dette er aktivert, lar en "Sammenlign"-visning brukere plassere to kart side ved side og se hvor like de er.';
+$string['error:workingonlyvimipad'] = 'Kartene kan i sin nåværende tilstand kun vises fra en ViMi Pad-aktivitet. For en quiz velger du modellløsninger eller innleveringer fra deltakerne.';
 $string['freshness'] = 'Aktualitet';
 $string['freshness_help'] = 'Live leser de gjeldende oppføringene hver gang galleriet vises. Statisk og øyeblikksbilde lagrer en kopi av de gjeldende kartene når du lagrer aktiviteten; oppdater dem senere fra ordne-fanen.';
 $string['freshness_live'] = 'Live (alltid oppdatert)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'Kartfiler (JSON)';
 $string['sourcefiles_help'] = 'Last opp ett eller flere eksporterte ViMi Pad-kart som JSON-filer. Hver fil blir ett kart i galleriet.';
 $string['sourceheader'] = 'Kart';
 $string['sourcemode'] = 'Vis';
-$string['sourcemode_help'] = 'Referanse viser modelløsningene til quizens ViMi Pad-spørsmål.';
+$string['sourcemode_help'] = 'Modelløsninger: referansekartet for aktiviteten, eller for ViMi Pad-spørsmålene i en quiz.
+
+Deltakernes besvarelser: kartene slik de ble levert inn.
+
+Kart i sin nåværende tilstand (kun fra ViMi Pad-aktiviteter): kartene slik de er nå, uansett om de er levert inn eller ikke. I gruppemodus vises kartet til hver gruppe separat. I motsetning til innleveringer kan disse kartene fortsatt endres mens deltakerne jobber videre med dem. Alle ser bare de kartene de også kan se i ViMi Pad-aktiviteten, med mindre galleriet er satt til å lagre en kopi for alle.';
 $string['sourcemode_reference'] = 'Modelløsninger';
 $string['sourcemode_submissions'] = 'Deltakernes besvarelser';
+$string['sourcemode_working'] = 'Kartene i sin nåværende tilstand';
 $string['sourcetype'] = 'Kartkilde';
 $string['sourcetype_help'] = 'Opplastede filer: ett eller flere eksporterte JSON-kart. Et felt i en Database-aktivitet: ViMi Pad-verdiene som er lagret på tvers av oppføringene i en Database-aktivitet.';
 $string['vimigallery:addinstance'] = 'Legg til et nytt ViMi Galleri';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'Se et ViMi Galleri';
 $string['vimipadsource'] = 'ViMi Pad-aktivitet';
 $string['vimipadsource_help'] = 'Velg en ViMi Pad-aktivitet i dette kurset. I innsendingsmodus blir de innsendte kartene til galleriet, etter aktivitetens tilgangsregler; i referansemodus vises modelløsningen til vurderere.';
 $string['visible'] = 'Synlig';
+$string['workingstate'] = 'Dette kartet viser den gjeldende arbeidsversjonen';

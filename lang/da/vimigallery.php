@@ -54,6 +54,7 @@ $string['displaymode_page'] = 'På en separat side (link og beskrivelse)';
 $string['emptycomment'] = 'Kommentaren er tom.';
 $string['enablecompare'] = 'Aktivér sammenligning side om side';
 $string['enablecompare_help'] = 'Når dette er aktiveret, lader en "Sammenlign"-visning brugerne placere to kort side om side og se, hvor ens de er.';
+$string['error:workingonlyvimipad'] = 'Kortene kan i deres nuværende tilstand kun vises fra en ViMi Pad-aktivitet. Til en quiz skal du vælge modeløsninger eller de studerendes indsendelser.';
 $string['freshness'] = 'Aktualitet';
 $string['freshness_help'] = 'Live læser de aktuelle poster, hver gang galleriet vises. Statisk og øjebliksbillede gemmer en kopi af de aktuelle kort, når du gemmer aktiviteten; opdater dem senere fra arranger-fanen.';
 $string['freshness_live'] = 'Live (altid aktuel)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'Kortfiler (JSON)';
 $string['sourcefiles_help'] = 'Upload et eller flere eksporterede ViMi Pad-kort som JSON-filer. Hver fil bliver ét kort i galleriet.';
 $string['sourceheader'] = 'Kort';
 $string['sourcemode'] = 'Vis';
-$string['sourcemode_help'] = 'Reference viser modelløsningerne til quizzens ViMi Pad-spørgsmål.';
+$string['sourcemode_help'] = 'Modelløsninger: aktivitetskortet eller ViMi Pad-spørgsmålene i en quiz.
+
+Studerendes besvarelser: kortene, som de blev indsendt.
+
+Kort i deres nuværende tilstand (kun fra ViMi Pad-aktiviteter): kortene, som de ser ud nu, uanset om de er indsendt eller ej. I gruppetilstand vises hver gruppes kort separat. I modsætning til indsendte opgaver kan disse kort stadig ændres, mens deltagerne arbejder videre med dem. Alle ser kun de kort, som de også kan se i ViMi Pad-aktiviteten, medmindre galleriet er indstillet til at gemme en kopi til alle.';
 $string['sourcemode_reference'] = 'Modelløsninger';
 $string['sourcemode_submissions'] = 'Studerendes besvarelser';
+$string['sourcemode_working'] = 'Kortene i deres nuværende tilstand';
 $string['sourcetype'] = 'Kortkilde';
 $string['sourcetype_help'] = 'Uploadede filer: et eller flere eksporterede JSON-kort. Et felt i en Database-aktivitet: de ViMi Pad-værdier, der er gemt på tværs af posterne i en Database-aktivitet.';
 $string['vimigallery:addinstance'] = 'Tilføj et nyt ViMi Galleri';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'Se et ViMi Galleri';
 $string['vimipadsource'] = 'ViMi Pad-aktivitet';
 $string['vimipadsource_help'] = 'Vælg en ViMi Pad-aktivitet i dette kursus. I besvarelsestilstand bliver dens indsendte kort til galleriet i henhold til aktivitetens adgangsregler; i referencetilstand vises dens modelløsning til bedømmere.';
 $string['visible'] = 'Synlig';
+$string['workingstate'] = 'Dette kort viser den aktuelle arbejdsversion';

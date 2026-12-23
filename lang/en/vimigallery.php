@@ -51,6 +51,7 @@ $string['displaymode_page'] = 'On a separate page (link and description)';
 $string['emptycomment'] = 'The comment is empty.';
 $string['enablecompare'] = 'Enable side-by-side comparison';
 $string['enablecompare_help'] = 'When enabled, a "Compare" view lets users place two maps side by side and see how similar they are.';
+$string['error:workingonlyvimipad'] = 'Only a ViMi Pad activity has a current working state. Choose model solutions or learner submissions for a quiz.';
 $string['freshness'] = 'Freshness';
 $string['freshness_help'] = 'Live reads the current entries every time the gallery is viewed. Static and snapshot store a copy of the current maps when you save the activity; refresh them later from the arrange tab.';
 $string['freshness_live'] = 'Live (always current)';
@@ -97,9 +98,14 @@ $string['sourcefiles'] = 'Map files (JSON)';
 $string['sourcefiles_help'] = 'Upload one or more exported ViMi Pad maps as JSON files. Each file becomes one map in the gallery.';
 $string['sourceheader'] = 'Maps';
 $string['sourcemode'] = 'Show';
-$string['sourcemode_help'] = 'Reference shows the model solutions of the quiz ViMi Pad questions.';
+$string['sourcemode_help'] = 'Model solutions: the reference map of the activity, or of the ViMi Pad questions in a quiz.
+
+Learner submissions: the maps as they were submitted.
+
+Current working state (ViMi Pad activities only): the maps as they are now, whether submitted or not. In group mode every group is a separate map. Unlike submissions, these maps can change while people keep working. Viewers see only the maps the ViMi Pad activity would show them, unless the freshness setting stores a copy for everyone.';
 $string['sourcemode_reference'] = 'Model solutions';
 $string['sourcemode_submissions'] = 'Learner submissions';
+$string['sourcemode_working'] = 'Current working state';
 $string['sourcetype'] = 'Map source';
 $string['sourcetype_help'] = 'Uploaded files: one or more exported JSON maps. A Database activity field: the ViMi Pad values stored across the entries of a Database activity.';
 $string['vimigallery:addinstance'] = 'Add a new ViMi Gallery';
@@ -109,3 +115,4 @@ $string['vimigallery:view'] = 'View a ViMi Gallery';
 $string['vimipadsource'] = 'ViMi Pad activity';
 $string['vimipadsource_help'] = 'Choose a ViMi Pad activity in this course. In submissions mode its submitted maps become the gallery, following the activity access rules; in reference mode its model solution is shown to graders.';
 $string['visible'] = 'Visible';
+$string['workingstate'] = 'Working state';

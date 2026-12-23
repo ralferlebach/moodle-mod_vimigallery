@@ -85,6 +85,11 @@ function vimigallery_prepare_source_fields($data) {
     $data->sourcetype = empty($data->sourcetype) ? 'upload' : $data->sourcetype;
     $data->freshness = empty($data->freshness) ? 'live' : $data->freshness;
     $data->sourcemode = empty($data->sourcemode) ? 'reference' : $data->sourcemode;
+    // Only a ViMi Pad activity has a working state. The form says so; data from
+    // elsewhere falls back to the default instead of selecting nothing sensible.
+    if ($data->sourcemode === 'working' && $data->sourcetype !== 'vimipad') {
+        $data->sourcemode = 'reference';
+    }
 
     vimigallery_decode_source_selection($data);
     vimigallery_validate_source_selection($data);

@@ -112,7 +112,13 @@ final class source_test extends \advanced_testcase {
         quiz_attempt_save_started($quizobj, $quba, $attempt);
         $attemptobj = \mod_quiz\quiz_attempt::create($attempt->id);
         $attemptobj->process_submitted_actions($timenow, false, [1 => ['answer' => $map]]);
-        $attemptobj->process_finish($timenow, false);
+        if (method_exists($attemptobj, 'process_submit')) {
+            // Since Moodle 5.0, submitting and grading are two steps.
+            $attemptobj->process_submit($timenow, false);
+            $attemptobj->process_grade_submission($timenow);
+        } else {
+            $attemptobj->process_finish($timenow, false);
+        }
     }
 
     /**

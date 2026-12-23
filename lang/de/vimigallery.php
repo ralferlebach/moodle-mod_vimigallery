@@ -51,6 +51,7 @@ $string['displaymode_page'] = 'Auf eigener Seite (Link und Beschreibung)';
 $string['emptycomment'] = 'Der Kommentar ist leer.';
 $string['enablecompare'] = 'Vergleich nebeneinander aktivieren';
 $string['enablecompare_help'] = 'Wenn aktiviert, können über eine Vergleichsansicht zwei Maps nebeneinander gelegt und ihre Ähnlichkeit angezeigt werden.';
+$string['error:workingonlyvimipad'] = 'Karten in ihrem aktuellen Stand können nur aus einer ViMi-Pad-Aktivität heraus angezeigt werden. Wählen Sie für einen Test Musterlösungen oder die Abgaben der Lernenden aus.';
 $string['freshness'] = 'Aktualität';
 $string['freshness_help'] = 'Live liest die aktuellen Einträge bei jedem Aufruf. Statisch und Snapshot speichern beim Speichern der Aktivität eine Kopie der aktuellen Maps; im Anordnen-Reiter später aktualisierbar.';
 $string['freshness_live'] = 'Live (immer aktuell)';
@@ -97,9 +98,14 @@ $string['sourcefiles'] = 'Map-Dateien (JSON)';
 $string['sourcefiles_help'] = 'Laden Sie eine oder mehrere exportierte ViMi-Pad-Maps als JSON-Dateien hoch. Jede Datei wird zu einer Map in der Galerie.';
 $string['sourceheader'] = 'Maps';
 $string['sourcemode'] = 'Anzeigen';
-$string['sourcemode_help'] = 'Referenz zeigt die Musterlösungen der ViMi-Pad-Fragen des Tests.';
+$string['sourcemode_help'] = 'Musterlösungen: die Referenzkarte der Aktivität oder der ViMi-Pad-Fragen in einem Test.
+
+Abgaben der Lernenden: die Karten in der Form, wie sie eingereicht wurden.
+
+Karten im aktuellen Stand (ausschließlich aus ViMi-Pad-Aktivitäten): Die Karten in ihrer aktuellen Form, unabhängig davon, ob sie bereits eingereicht wurden oder nicht. Im Gruppenmodus wird die Karte jeder Gruppe separat angezeigt. Im Gegensatz zu Abgaben können sich diese Karten noch ändern, solange die Teilnehmenden weiter daran arbeiten. Jeder sieht nur die Karten, die er auch in der ViMi-Pad-Aktivität sehen würde, es sei denn, die Galerie ist so eingestellt, dass für jeden eine Kopie gespeichert wird.';
 $string['sourcemode_reference'] = 'Musterlösungen';
 $string['sourcemode_submissions'] = 'Abgaben der Lernenden';
+$string['sourcemode_working'] = 'Karten in ihrem aktuellen Stand';
 $string['sourcetype'] = 'Map-Quelle';
 $string['sourcetype_help'] = 'Hochgeladene Dateien: eine oder mehrere exportierte JSON-Maps. Feld einer Datenbank-Aktivität: die ViMi-Pad-Werte über die Einträge einer Datenbank-Aktivität.';
 $string['vimigallery:addinstance'] = 'Eine neue ViMi-Galerie hinzufügen';
@@ -109,3 +115,4 @@ $string['vimigallery:view'] = 'Eine ViMi-Galerie ansehen';
 $string['vimipadsource'] = 'ViMi-Pad-Aktivität';
 $string['vimipadsource_help'] = 'Wählen Sie eine ViMi-Pad-Aktivität in diesem Kurs. Im Abgaben-Modus werden ihre abgegebenen Maps zur Galerie - nach den Zugriffsregeln der Aktivität; im Referenz-Modus wird ihre Musterlösung Bewertenden gezeigt.';
 $string['visible'] = 'Sichtbar';
+$string['workingstate'] = 'Diese Karte zeigt die aktuelle Arbeitsversion';

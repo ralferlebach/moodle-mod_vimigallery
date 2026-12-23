@@ -54,6 +54,7 @@ $string['displaymode_page'] = '在单独页面上（链接和说明）';
 $string['emptycomment'] = '评论为空。';
 $string['enablecompare'] = '启用并排比较';
 $string['enablecompare_help'] = '启用后，“比较”视图可让用户将两张图并排放置，查看它们有多相似。';
+$string['error:workingonlyvimipad'] = '当前状态下的图仅可通过ViMi Pad活动显示。若要进行测验，请选择参考答案或学习者的提交作品。';
 $string['freshness'] = '时效';
 $string['freshness_help'] = '实时会在每次查看画廊时读取当前条目。静态和快照会在你保存活动时存储当前图的副本；之后可在排列选项卡中刷新。';
 $string['freshness_live'] = '实时（始终最新）';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = '图文件（JSON）';
 $string['sourcefiles_help'] = '上传一个或多个导出为 JSON 文件的 ViMi Pad 图。每个文件成为画廊中的一张图。';
 $string['sourceheader'] = '图';
 $string['sourcemode'] = '显示';
-$string['sourcemode_help'] = '参考显示测验 ViMi Pad 题目的参考答案。';
+$string['sourcemode_help'] = '参考答案：该活动的参考图，或测验中 ViMi Pad 问题的参考图。
+
+学员提交：即学习者提交时的图。
+
+当前状态下的图（仅来自 ViMi Pad 活动）：无论是否已提交，均显示图的当前状态。在小组模式下，每个小组的图将单独显示。与已提交的图不同，这些图在学员持续编辑时仍可发生变化。除非画廊设置为为每位学员保存一份副本，否则每位学员仅能看到其在 ViMi Pad 活动中可能看到的图。';
 $string['sourcemode_reference'] = '参考答案';
 $string['sourcemode_submissions'] = '学员提交';
+$string['sourcemode_working'] = '当前状态下的图';
 $string['sourcetype'] = '图来源';
 $string['sourcetype_help'] = '已上传的文件：一个或多个导出的 JSON 图。某个“数据库”活动的字段：跨“数据库”活动各条目存储的 ViMi Pad 值。';
 $string['vimigallery:addinstance'] = '添加新的 ViMi 画廊';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = '查看 ViMi 画廊';
 $string['vimipadsource'] = 'ViMi Pad 活动';
 $string['vimipadsource_help'] = '选择本课程中的 ViMi Pad 活动。在提交模式下，其提交的图将按活动的访问规则成为画廊；在参考模式下，其参考答案将向评阅者显示。';
 $string['visible'] = '可见';
+$string['workingstate'] = '该图显示的是当前的工作版本';

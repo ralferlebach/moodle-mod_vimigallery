@@ -66,3 +66,6 @@ tests/playwright/playwright-report/
 tests/playwright/.env
 tests/playwright/.env.sh
 tests/playwright/blob-report/
+
+# Python byte code of the workflow scripts.
+__pycache__/

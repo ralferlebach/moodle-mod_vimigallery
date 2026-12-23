@@ -23,18 +23,26 @@ namespace mod_vimigallery\source;
  * reveals the answer, it is shown live only to graders (a teacher may publish it
  * to everyone with a static or snapshot freshness). In submissions mode it shows
  * the submitted maps: a learner sees only their own (and their groups'), while a
- * grader sees all, subject to separate-group restrictions.
+ * grader sees all, subject to separate-group restrictions. In working mode it
+ * shows the maps as they are right now, submitted or not; who may see which one is
+ * the activity's own decision, asked through its public API.
  *
  * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class vimipad_source implements source_interface {
+class vimipad_source implements single_item_source {
     /** Reference (model solution) mode. */
     public const MODE_REFERENCE = 'reference';
 
     /** Learner submissions mode. */
     public const MODE_SUBMISSIONS = 'submissions';
+
+    /** Current working state, whether submitted or not. */
+    public const MODE_WORKING = 'working';
+
+    /** @var string Prefix of the identity of a working map, followed by the workspace id. */
+    private const WORKING_KEY = 'vpw';
 
     /** @var int The course module id of the source ViMi Pad activity. */
     protected int $cmid;
@@ -64,13 +72,12 @@ class vimipad_source implements source_interface {
 
         $userid = $userid ?? (int) $USER->id;
 
-        $cm = get_coursemodule_from_id('vimipad', $this->cmid, 0, false, IGNORE_MISSING);
-        if (!$cm) {
+        $cm = $this->visible_cm($userid);
+        if ($cm === null) {
             return [];
         }
-        $modinfo = get_fast_modinfo($cm->course, $userid);
-        if (!isset($modinfo->cms[$cm->id]) || !$modinfo->cms[$cm->id]->uservisible) {
-            return [];
+        if ($this->mode === self::MODE_WORKING) {
+            return $this->working_items($userid);
         }
         $context = \context_module::instance($cm->id);
         $cangrade = has_capability('mod/vimipad:grade', $context, $userid);
@@ -87,6 +94,97 @@ class vimipad_source implements source_interface {
         }
 
         return $this->submission_items($cm, $context, $userid, $cangrade);
+    }
+
+    /**
+     * One of the visible maps, without building the others.
+     *
+     * Only working maps gain from this: their value is put together on request.
+     *
+     * @param string $itemid The item id.
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass|null The item, or null if the viewer may not see it.
+     */
+    public function get_item(string $itemid, ?int $userid = null): ?\stdClass {
+        global $USER;
+
+        $userid = $userid ?? (int) $USER->id;
+        if ($this->mode === self::MODE_WORKING && $this->visible_cm($userid) !== null) {
+            return $this->working_items($userid, $itemid)[0] ?? null;
+        }
+        foreach ($this->get_items($userid) as $item) {
+            if ((string) $item->id === $itemid) {
+                return $item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The source course module, if the viewer may enter it.
+     *
+     * @param int $userid The viewer.
+     * @return \stdClass|null The course module, or null.
+     */
+    protected function visible_cm(int $userid): ?\stdClass {
+        $cm = get_coursemodule_from_id('vimipad', $this->cmid, 0, false, IGNORE_MISSING);
+        if (!$cm) {
+            return null;
+        }
+        $modinfo = get_fast_modinfo($cm->course, $userid);
+        if (!isset($modinfo->cms[$cm->id]) || !$modinfo->cms[$cm->id]->uservisible) {
+            return null;
+        }
+        return $cm;
+    }
+
+    /**
+     * The maps as they are now, one per existing workspace the viewer may see.
+     *
+     * A group or person that has not started contributes nothing, and looking
+     * creates nothing. The identity is the workspace, not its revision, so a map
+     * stays the same item, and keeps its comments, while it changes.
+     *
+     * @param int $userid The viewer.
+     * @param string|null $only Build just the item with this id.
+     * @return \stdClass[] The gallery items.
+     */
+    protected function working_items(int $userid, ?string $only = null): array {
+        $workspaces = \mod_vimipad\api\workspaces::viewable($this->cmid, $userid);
+
+        // Beyond the bound, keep the maps worked on last, then restore the order
+        // so an edit does not make the maps change places.
+        if (count($workspaces) > self::MAX_ITEMS) {
+            usort($workspaces, static fn($a, $b): int => [$b->timemodified, $b->id] <=> [$a->timemodified, $a->id]);
+            $workspaces = array_slice($workspaces, 0, self::MAX_ITEMS);
+            usort($workspaces, static fn($a, $b): int => $a->id <=> $b->id);
+        }
+        if ($only !== null) {
+            $workspaces = array_filter($workspaces, static fn($ws): bool => self::WORKING_KEY . $ws->id === $only);
+        }
+
+        $names = \mod_vimigallery\local\comment_service::author_names(array_column($workspaces, 'userid'));
+        $entries = [];
+        foreach ($workspaces as $workspace) {
+            $value = \mod_vimipad\api\map::current_value($workspace->id, $workspace->profile);
+            // The time of reading is not part of the map. Leaving it out keeps an
+            // unchanged map byte-identical from one refresh to the next.
+            unset($value['metadata']);
+            $entries[] = (object) [
+                'mapjson' => json_encode($value),
+                'authorname' => $workspace->groupid > 0
+                    ? (string) groups_get_group_name($workspace->groupid)
+                    : ($names[$workspace->userid] ?? ''),
+                'sourceuserid' => $workspace->userid > 0 ? $workspace->userid : null,
+                // A map without a single owner is joint work, so everyone who
+                // contributed is recorded for the privacy API.
+                'contributors' => $workspace->userid > 0
+                    ? []
+                    : \mod_vimipad\api\submissions::workspace_contributors($workspace->id),
+                'originkey' => self::WORKING_KEY . $workspace->id,
+            ];
+        }
+        return $this->as_items($entries);
     }
 
     /**
@@ -246,7 +344,7 @@ class vimipad_source implements source_interface {
             $item->authorname = \core_text::substr($entry->authorname, 0, 255);
             $item->sortorder = $sortorder++;
             $item->visible = 1;
-            $item->sourceuserid = isset($entry->sourceuserid) ? (int) $entry->sourceuserid : null;
+            $item->sourceuserid = empty($entry->sourceuserid) ? null : (int) $entry->sourceuserid;
             $item->contributors = $entry->contributors ?? [];
             $items[] = $item;
         }

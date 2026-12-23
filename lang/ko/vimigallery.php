@@ -54,6 +54,7 @@ $string['displaymode_page'] = '별도 페이지에 표시(링크와 설명)';
 $string['emptycomment'] = '댓글이 비어 있습니다.';
 $string['enablecompare'] = '나란히 비교 활성화';
 $string['enablecompare_help'] = '활성화하면 「비교」 보기에서 두 맵을 나란히 놓고 얼마나 비슷한지 확인할 수 있습니다.';
+$string['error:workingonlyvimipad'] = '현재 상태의 맵은 ViMi Pad 활동에서만 표시할 수 있습니다. 퀴즈의 경우, 모범 답안이나 학습자의 제출물을 선택하십시오.';
 $string['freshness'] = '최신성';
 $string['freshness_help'] = '실시간은 갤러리를 볼 때마다 현재 항목을 읽습니다. 정적과 스냅샷은 활동을 저장할 때 현재 맵의 사본을 저장하며, 이후 정렬 탭에서 새로 고칠 수 있습니다.';
 $string['freshness_live'] = '실시간(항상 최신)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = '맵 파일(JSON)';
 $string['sourcefiles_help'] = '내보낸 ViMi Pad 맵을 하나 이상 JSON 파일로 업로드하세요. 각 파일이 갤러리의 맵 하나가 됩니다.';
 $string['sourceheader'] = '맵';
 $string['sourcemode'] = '표시';
-$string['sourcemode_help'] = '참조는 퀴즈의 ViMi Pad 문제에 대한 모범 답안을 표시합니다.';
+$string['sourcemode_help'] = '모범 답안: 활동의 기준 맵 또는 퀴즈 내 ViMi Pad 문제의 기준 맵.
+
+학습자 제출물: 제출된 그대로의 맵.
+
+현재 상태의 맵(ViMi Pad 활동에서만 해당): 제출 여부와 관계없이 현재 상태 그대로의 맵입니다. 그룹 모드에서는 각 그룹의 맵이 별도로 표시됩니다. 제출된 과제와 달리, 이 맵들은 학습자들이 계속 작업하는 동안에도 변경될 수 있습니다. 갤러리가 모든 사용자를 위해 사본을 저장하도록 설정되지 않은 한, 각 사용자는 ViMi Pad 활동에서 볼 수 있는 맵만 볼 수 있습니다.';
 $string['sourcemode_reference'] = '모범 답안';
 $string['sourcemode_submissions'] = '학습자 제출물';
+$string['sourcemode_working'] = '현재 상태의 맵들';
 $string['sourcetype'] = '맵 원본';
 $string['sourcetype_help'] = '업로드한 파일: 내보낸 JSON 맵 하나 이상. 「데이터베이스」 활동의 필드: 「데이터베이스」 활동의 항목 전반에 저장된 ViMi Pad 값.';
 $string['vimigallery:addinstance'] = '새 ViMi 갤러리 추가';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'ViMi 갤러리 보기';
 $string['vimipadsource'] = 'ViMi Pad 활동';
 $string['vimipadsource_help'] = '이 강좌의 ViMi Pad 활동을 선택하세요. 제출 모드에서는 활동의 접근 규칙에 따라 제출된 맵이 갤러리가 되고, 참조 모드에서는 모범 답안이 채점자에게 표시됩니다.';
 $string['visible'] = '표시됨';
+$string['workingstate'] = '이 맵은 현재 작업 중인 버전을 보여줍니다';

@@ -115,11 +115,13 @@ class renderer extends plugin_renderer_base {
             'value' => $inline ? (string) $item->mapjson : '',
         ]);
 
-        // Dynamic height: grows with the viewport but never below the floor.
+        // A floor, so the page does not jump while the map loads, but no fixed
+        // height: the editor is taller than its canvas and would cover the album's
+        // buttons below it.
         $containerattrs = [
             'id' => $baseid . '_editor',
             'class' => 'vimigallery-editor',
-            'style' => 'min-height:480px;height:60vh;',
+            'style' => 'min-height:480px;',
             'data-input' => $inputid,
             'data-profile' => $item->profile,
         ];
@@ -130,6 +132,12 @@ class renderer extends plugin_renderer_base {
         $slidebody = '';
         if ($gallery->show_authors() && $item->authorname !== '') {
             $slidebody .= html_writer::div(s($item->authorname), 'vimigallery-author font-weight-bold mb-1');
+        }
+        if ($gallery->shows_working_state()) {
+            $slidebody .= html_writer::div(
+                get_string('workingstate', 'mod_vimigallery'),
+                'vimigallery-workingstate text-muted small mb-1'
+            );
         }
         $slidebody .= $hidden . html_writer::tag('div', '', $containerattrs);
 

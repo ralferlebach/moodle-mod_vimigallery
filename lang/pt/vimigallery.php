@@ -54,6 +54,7 @@ $string['displaymode_page'] = 'Numa página separada (ligação e descrição)';
 $string['emptycomment'] = 'O comentário está vazio.';
 $string['enablecompare'] = 'Ativar a comparação lado a lado';
 $string['enablecompare_help'] = 'Quando ativado, uma vista «Comparar» permite aos utilizadores colocar dois mapas lado a lado e ver o quão semelhantes são.';
+$string['error:workingonlyvimipad'] = 'Os mapas no seu estado atual só podem ser apresentados a partir de uma atividade do ViMi Pad. Para um questionário, selecione as soluções modelo ou as submissões dos formandos.';
 $string['freshness'] = 'Atualidade';
 $string['freshness_help'] = 'Ao vivo lê as entradas atuais sempre que a galeria é vista. Estático e instantâneo guardam uma cópia dos mapas atuais quando guarda a atividade; atualize-os depois no separador organizar.';
 $string['freshness_live'] = 'Ao vivo (sempre atual)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'Ficheiros de mapas (JSON)';
 $string['sourcefiles_help'] = 'Carregue um ou mais mapas ViMi Pad exportados como ficheiros JSON. Cada ficheiro torna-se um mapa na galeria.';
 $string['sourceheader'] = 'Mapas';
 $string['sourcemode'] = 'Mostrar';
-$string['sourcemode_help'] = 'Referência mostra as soluções modelo das perguntas ViMi Pad do teste.';
+$string['sourcemode_help'] = 'Soluções modelo: o mapa de referência da atividade ou das perguntas do ViMi Pad num questionário.
+
+Submissões dos estudantes: os mapas tal como foram entregues.
+
+Mapas no seu estado atual (apenas das atividades do ViMi Pad): os mapas tal como se encontram neste momento, quer tenham sido submetidos ou não. No modo de grupo, o mapa de cada grupo é apresentado separadamente. Ao contrário das submissões, estes mapas podem ainda sofrer alterações enquanto as pessoas continuarem a trabalhar neles. Cada participante vê apenas os mapas que também poderia ver na atividade do ViMi Pad, a menos que a galeria esteja configurada para guardar uma cópia para todos.';
 $string['sourcemode_reference'] = 'Soluções modelo';
 $string['sourcemode_submissions'] = 'Submissões dos estudantes';
+$string['sourcemode_working'] = 'Mapas no seu estado atual';
 $string['sourcetype'] = 'Origem dos mapas';
 $string['sourcetype_help'] = 'Ficheiros carregados: um ou mais mapas JSON exportados. Um campo de atividade Base de dados: os valores ViMi Pad armazenados nas entradas de uma atividade Base de dados.';
 $string['vimigallery:addinstance'] = 'Adicionar uma nova Galeria ViMi';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'Ver uma Galeria ViMi';
 $string['vimipadsource'] = 'Atividade ViMi Pad';
 $string['vimipadsource_help'] = 'Escolha uma atividade ViMi Pad deste curso. No modo submissões, os seus mapas submetidos tornam-se a galeria, seguindo as regras de acesso da atividade; no modo referência, a sua solução modelo é mostrada aos avaliadores.';
 $string['visible'] = 'Visível';
+$string['workingstate'] = 'Este mapa mostra a versão de trabalho atual';

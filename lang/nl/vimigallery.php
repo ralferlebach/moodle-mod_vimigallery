@@ -54,6 +54,7 @@ $string['displaymode_page'] = 'Op een aparte pagina (link en beschrijving)';
 $string['emptycomment'] = 'De opmerking is leeg.';
 $string['enablecompare'] = 'Vergelijking naast elkaar inschakelen';
 $string['enablecompare_help'] = 'Indien ingeschakeld kunnen gebruikers via een weergave "Vergelijken" twee kaarten naast elkaar plaatsen en zien hoe gelijkend ze zijn.';
+$string['error:workingonlyvimipad'] = 'Kaarten in hun huidige staat kunnen alleen worden weergegeven vanuit een ViMi Pad-activiteit. Kies voor een toets uit modeloplossingen of inzendingen van cursisten.';
 $string['freshness'] = 'Actualiteit';
 $string['freshness_help'] = 'Live leest de huidige vermeldingen telkens wanneer de galerij wordt bekeken. Statisch en momentopname slaan een kopie van de huidige kaarten op wanneer je de activiteit opslaat; vernieuw ze later via het tabblad ordenen.';
 $string['freshness_live'] = 'Live (altijd actueel)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'Kaartbestanden (JSON)';
 $string['sourcefiles_help'] = 'Upload een of meer geëxporteerde ViMi Pad-kaarten als JSON-bestanden. Elk bestand wordt een kaart in de galerij.';
 $string['sourceheader'] = 'Kaarten';
 $string['sourcemode'] = 'Tonen';
-$string['sourcemode_help'] = 'Referentie toont de modeloplossingen van de ViMi Pad-vragen van de toets.';
+$string['sourcemode_help'] = 'Modeloplossingen: de referentiemap van de activiteit, of van de ViMi Pad-vragen in een quiz.
+
+Inzendingen van deelnemers: de kaarten zoals ze zijn ingediend.
+
+Kaarten in hun huidige staat (uitsluitend afkomstig uit ViMi Pad-activiteiten): de kaarten zoals ze er nu uitzien, ongeacht of ze al dan niet zijn ingeleverd. In de groepsmodus wordt de kaart van elke groep afzonderlijk weergegeven. In tegenstelling tot ingeleverde kaarten kunnen deze kaarten nog steeds worden gewijzigd zolang er aan wordt gewerkt. Iedereen ziet alleen de kaarten die hij of zij ook in de ViMi Pad-activiteit zou kunnen zien, tenzij de galerij is ingesteld om voor iedereen een kopie op te slaan.';
 $string['sourcemode_reference'] = 'Modeloplossingen';
 $string['sourcemode_submissions'] = 'Inzendingen van deelnemers';
+$string['sourcemode_working'] = 'Kaarten in hun huidige staat';
 $string['sourcetype'] = 'Kaartbron';
 $string['sourcetype_help'] = 'Geüploade bestanden: een of meer geëxporteerde JSON-kaarten. Een veld van een Database-activiteit: de ViMi Pad-waarden die over de vermeldingen van een Database-activiteit zijn opgeslagen.';
 $string['vimigallery:addinstance'] = 'Een nieuwe ViMi Galerij toevoegen';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'Een ViMi Galerij bekijken';
 $string['vimipadsource'] = 'ViMi Pad-activiteit';
 $string['vimipadsource_help'] = 'Kies een ViMi Pad-activiteit in deze cursus. In de inzendingsmodus worden de ingezonden kaarten de galerij, volgens de toegangsregels van de activiteit; in de referentiemodus wordt de modeloplossing aan beoordelaars getoond.';
 $string['visible'] = 'Zichtbaar';
+$string['workingstate'] = 'Deze kaart toont de huidige werkversie';

@@ -19,8 +19,8 @@
  * in ViMi_User_Stories.md. Requires a seeded, running site (see seed.php).
  */
 
-import {test, expect} from '@playwright/test';
-import {readEnv, login} from './support/env';
+import {test, expect, Browser, Page} from '@playwright/test';
+import {readEnv, login, callService, scriptsReady, TestUser} from './support/env';
 
 const env = readEnv();
 
@@ -28,6 +28,23 @@ const env = readEnv();
 function galleryUrl(env: ReturnType<typeof readEnv>): string {
     const sep = env.galleryPath.includes('?') ? '&' : '?';
     return `${env.baseURL}${env.galleryPath}${sep}lang=en`;
+}
+
+/** Open a page as a user in a context of its own. */
+async function pageAs(browser: Browser, user: TestUser): Promise<Page> {
+    const page = await (await browser.newContext()).newPage();
+    await login(page, env.baseURL, user);
+    return page;
+}
+
+/** The slide on show, and a node in it. */
+const slide = (page: Page) => page.locator('.vimigallery-slide:not([hidden])');
+const nodeIn = (page: Page, label: string) => slide(page).locator('.vimipad-canvas-node', {hasText: label}).first();
+
+/** Open a gallery page and wait until its buttons react. */
+async function openGallery(page: Page, url: string): Promise<void> {
+    await page.goto(url);
+    await scriptsReady(page);
 }
 
 test.describe('mod_vimigallery - Teacher stories', () => {
@@ -40,44 +57,80 @@ test.describe('mod_vimigallery - Teacher stories', () => {
         await expect(page.locator('[data-comment-submit]').first()).toBeVisible({timeout: 20_000});
     });
 
-    // T2: a teacher hides a map through the arrange page and it leaves the album.
-    test('T2 - a teacher hides a map and it disappears for students', async ({page, browser}) => {
-        await login(page, env.baseURL, env.teacher);
-        await page.goto(`${env.baseURL}/mod/vimigallery/arrange.php?id=${env.cmid}&lang=en`);
+    // T2: a teacher hides a map; it is gone for students, on the page and for a
+    // direct request, until it is shown again.
+    test('T2 - a hidden map is out of reach for students until it is shown again', async ({browser}) => {
+        const teacher = await pageAs(browser, env.teacher);
+        const arrange = `${env.baseURL}/mod/vimigallery/arrange.php?id=${env.cmid}&lang=en`;
+        const student = await pageAs(browser, env.student);
+        await openGallery(student, galleryUrl(env));
+        await expect(nodeIn(student, 'Water cycle')).toBeVisible({timeout: 30_000});
+        await expect(student.locator('.vimigallery-counter')).toContainText('1 / 2');
 
-        // Each map row carries a hide form (a button submitting action=hide via a
-        // hidden input). Target that form's submit button - stable across themes
-        // and languages, unlike the icon's accessible name.
-        const hideForm = page.locator('form:has(input[name="action"][value="hide"])').first();
-        await expect(hideForm).toBeVisible({timeout: 20_000});
-        await hideForm.locator('button').click();
-        // After hiding, that row now offers a show form, proving the state flipped.
-        const showForm = page.locator('form:has(input[name="action"][value="show"])').first();
-        await expect(showForm).toBeVisible({timeout: 20_000});
-
-        // Restore visibility. The suite runs serially against one gallery, so a
-        // map left hidden here would disappear from the compare selectors and
-        // break the later comparison story.
-        await showForm.locator('button').click();
-        await expect(page.locator('form:has(input[name="action"][value="hide"])').first())
-            .toBeVisible({timeout: 20_000});
+        await teacher.goto(arrange);
+        const row = teacher.locator('[data-itemid]').first();
+        const itemid = Number(await row.getAttribute('data-itemid'));
+        await row.locator('form:has(input[value="hide"]) button').click();
+        const show = teacher.locator(`[data-itemid="${itemid}"] form:has(input[value="show"]) button`);
+        await expect(show).toBeVisible();
+        try {
+            await openGallery(student, galleryUrl(env));
+            await expect(nodeIn(student, 'Food web')).toBeVisible({timeout: 30_000});
+            await expect(student.locator('.vimigallery-slide')).toHaveCount(1);
+            await expect(student.locator('body')).not.toContainText('Water cycle');
+            const args = {cmid: Number(env.cmid), itemid: String(itemid)};
+            expect((await callService(student, 'mod_vimigallery_get_item', args)).errorcode).toBe('invaliditem');
+            const comment = {cmid: Number(env.cmid), itemid, content: 'Not possible'};
+            expect((await callService(student, 'mod_vimigallery_post_comment', comment)).errorcode).toBe('invaliditem');
+            // Curating is not for students either.
+            await student.goto(arrange);
+            await expect(student.locator('form:has(input[value="hide"])')).toHaveCount(0);
+        } finally {
+            await show.click();
+        }
+        await openGallery(student, galleryUrl(env));
+        await expect(nodeIn(student, 'Water cycle')).toBeVisible({timeout: 30_000});
+        await teacher.context().close();
+        await student.context().close();
     });
 });
 
 test.describe('mod_vimigallery - Student stories', () => {
-    // S1: a student reads the album and posts a comment on a map.
-    test('S1 - a student posts a comment on a map', async ({page}) => {
+    // S1: a comment is stored with its author and its map, and typing it does not
+    // turn the page of the album.
+    test('S1 - a comment stays with its map and survives a reload', async ({page}) => {
         await login(page, env.baseURL, env.student);
-        await page.goto(galleryUrl(env));
+        await openGallery(page, galleryUrl(env));
 
-        const input = page.locator('[data-comment-input]').first();
-        await expect(input).toBeVisible({timeout: 20_000});
         const text = 'Great map ' + Date.now();
+        const input = slide(page).locator('[data-comment-input]');
         await input.fill(text);
-        await page.locator('[data-comment-submit]').first().click();
+        await input.press('ArrowRight');
+        await input.press('ArrowLeft');
+        await expect(page.locator('[data-vimigallery-current]')).toHaveText('1');
+        await slide(page).locator('[data-comment-submit]').click();
+        await expect(slide(page).locator('.vimigallery-comment', {hasText: text})).toHaveCount(1);
+        await expect(input).toHaveValue('');
 
-        // The posted comment appears in the map's comment list.
-        await expect(page.getByText(text, {exact: false}).first()).toBeVisible({timeout: 20_000});
+        await openGallery(page, galleryUrl(env));
+        const stored = slide(page).locator('.vimigallery-comment', {hasText: text});
+        await expect(stored).toHaveCount(1);
+        await expect(stored).toContainText(env.student.fullname);
+        await page.locator('[data-vimigallery-next]').click();
+        await expect(slide(page).locator('.vimigallery-comment', {hasText: text})).toHaveCount(0);
+    });
+
+    // S3: the second map is not in the page; it is fetched when it is needed.
+    test('S3 - the next map is fetched and is a different one', async ({page}) => {
+        await login(page, env.baseURL, env.student);
+        await openGallery(page, galleryUrl(env));
+        await expect(nodeIn(page, 'Water cycle')).toBeVisible({timeout: 30_000});
+        await page.locator('[data-vimigallery-next]').click();
+        await expect(nodeIn(page, 'Food web')).toBeVisible({timeout: 30_000});
+        await expect(page.locator('[data-vimigallery-current]')).toHaveText('2');
+        await expect(slide(page).locator('.vimipad-canvas-node', {hasText: 'Water cycle'})).toHaveCount(0);
+        await page.locator('.vimigallery').press('ArrowLeft');
+        await expect(nodeIn(page, 'Water cycle')).toBeVisible();
     });
 
     // S2: a student opens the compare view and picks two maps to see side by side.
@@ -107,8 +160,23 @@ test.describe('mod_vimigallery - Student stories', () => {
         await right.selectOption(values[1]);
         await page.getByRole('button', {name: /Compare/i}).click();
 
-        // Both read-only panes render.
-        await expect(page.locator('.vimigallery-compare-pane')).toHaveCount(2, {timeout: 30_000});
+        // Each side draws the map that was chosen for it, and nothing can be edited.
+        const pane = (side: string) => page.locator(`[data-compare-side="${side}"]`);
+        await expect(pane('left').locator('.vimipad-canvas-node', {hasText: 'Water cycle'}).first()).toBeVisible({timeout: 30_000});
+        await expect(pane('right').locator('.vimipad-canvas-node', {hasText: 'Food web'}).first()).toBeVisible({timeout: 30_000});
+        await expect(pane('left').locator('.vimipad-canvas-node', {hasText: 'Food web'})).toHaveCount(0);
+        await expect(pane('right').locator('.vimipad-canvas-node', {hasText: 'Water cycle'})).toHaveCount(0);
+        for (const side of ['left', 'right']) {
+            await expect(pane(side).locator('.vimipad-canvas-node')).toHaveCount(2);
+            const first = (await pane(side).locator('.vimipad-canvas-node').nth(0).boundingBox())!;
+            const second = (await pane(side).locator('.vimipad-canvas-node').nth(1).boundingBox())!;
+            expect(Math.abs(first.x - second.x) + Math.abs(first.y - second.y)).toBeGreaterThan(20);
+        }
+        await expect(page.locator('#vimipad-node-label')).toHaveCount(0);
+        // The two maps share no concept, only the wording of their relation, so
+        // they are reported as hardly alike.
+        const similarity = Number(/(\d+)\s?%/.exec(await page.locator('.vimigallery-similarity').innerText())![1]);
+        expect(similarity).toBeLessThan(20);
     });
 });
 
@@ -148,3 +216,53 @@ test.describe('mod_vimigallery - a map is shown as its author drew it', () => {
     });
 });
 
+
+test.describe('mod_vimigallery - the current working state', () => {
+    const url = `${env.baseURL}/mod/vimigallery/view.php?id=${env.workingCmid}&lang=en`;
+
+    test('W1 - unsubmitted group maps are shown, and follow an edit', async ({browser}) => {
+        const page = await pageAs(browser, env.teacher);
+        await openGallery(page, url);
+        await expect(page.locator('.vimigallery-counter')).toContainText('1 / 2');
+        await expect(slide(page).locator('.vimigallery-author')).toHaveText('Group A');
+        await expect(slide(page).locator('.vimigallery-workingstate')).toHaveText('Working state');
+        await expect(nodeIn(page, 'Idea of A')).toBeVisible({timeout: 30_000});
+        await page.locator('[data-vimigallery-next]').click();
+        await expect(slide(page).locator('.vimigallery-author')).toHaveText('Group B');
+        await expect(nodeIn(page, 'Idea of B')).toBeVisible({timeout: 30_000});
+
+        // The student adds something to the map of group A, in the activity itself.
+        const student = await pageAs(browser, env.student);
+        await student.goto(`${env.baseURL}/mod/vimipad/view.php?id=${env.padCmid}&lang=en`);
+        const label = 'Fresh ' + Date.now();
+        const add = student.getByRole('group', {name: /Add concept/i});
+        await add.getByLabel(/Concept label/i).fill(label);
+        await add.getByRole('button', {name: /^Add$/}).click();
+        await expect(student.locator('.vimipad-canvas-node', {hasText: label})).toBeVisible();
+        await student.waitForLoadState('networkidle').catch(() => undefined);
+
+        await expect(async() => {
+            await openGallery(page, url);
+            await expect(nodeIn(page, label)).toBeVisible({timeout: 5_000});
+        }).toPass({timeout: 30_000});
+        await page.locator('[data-vimigallery-next]').click();
+        await expect(nodeIn(page, 'Idea of B')).toBeVisible({timeout: 30_000});
+        await expect(slide(page).locator('.vimipad-canvas-node')).toHaveCount(1);
+        await student.context().close();
+        await page.context().close();
+    });
+
+    test('W2 - a student sees their own group only', async ({browser}) => {
+        const page = await pageAs(browser, env.student);
+        await openGallery(page, url);
+        await expect(nodeIn(page, 'Idea of A')).toBeVisible({timeout: 30_000});
+        await expect(page.locator('.vimigallery-slide')).toHaveCount(1);
+        await expect(page.locator('body')).not.toContainText('Group B');
+        const get = (workspace: string) => callService<{mapjson: string}>(
+            page, 'mod_vimigallery_get_item', {cmid: Number(env.workingCmid), itemid: `vpw${workspace}`}
+        );
+        expect((await get(env.workspaceA)).data!.mapjson).toContain('Idea of A');
+        expect((await get(env.workspaceB)).errorcode).toBe('invaliditem');
+        await page.context().close();
+    });
+});

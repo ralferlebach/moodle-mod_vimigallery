@@ -2,7 +2,41 @@
 
 
 
-## 1.1.0-dev (in development)
+## 1.1.0-dev, build 2026122300
+
+### Added
+- A gallery can show the current working state of a ViMi Pad activity, submitted
+  or not. In group mode every group is one map, and a reader sees only the groups
+  the ViMi Pad activity would show them. (#8)
+
+### Fixed
+- Arrow keys pressed in the comment box turned the page.
+- The previous and next buttons were covered by the map when no comments were
+  shown below it.
+- "Scroll both maps together" had no effect on the comparison page.
+
+### Build and tests
+- PHP 8.1 is no longer tested. The supported Moodle range is unchanged.
+- The pipelines pin their actions, moodle-plugin-ci and PHPStan, keep coverage
+  reports for PHP and JavaScript, and have a separate security workflow (npm
+  audit, workflow checks, CodeQL, Scorecard) and Dependabot.
+- mod_vimipad is resolved once per run, to one commit, for every job. The release
+  check refuses runs with different commits, or a commit without a tag.
+- A tagged release needs every check in .github/release-requirements.json,
+  successful and on the commit that is packed. Missing, skipped or neutral checks
+  stop it, and the published ZIP must be the one that was installed for the test.
+- Developer scripts answer the web with 404 and an empty page, and are tested for
+  it. Development files stay out of the release ZIP.
+- PHPStan (level 5, with a baseline of reviewed findings) runs against a real
+  Moodle code base.
+- Accessibility stories: WCAG 2.2 A and AA rules with axe, use by keyboard alone,
+  and use at 200 % zoom.
+- Browser stories for hiding a map, comments, comparison and the working state;
+  JavaScript unit tests for the viewer, comparison and arranging.
+- SECURITY.md and CONTRIBUTING.md; the README names the tested combinations, and
+  its badge shows the release pipeline of main.
+
+## 1.1.0-dev, builds up to 2026100601
 
 - Development line after 1.0.0: MATURITY_ALPHA, release 1.1.0-dev. Version
   numbers now advance with every delivered build.

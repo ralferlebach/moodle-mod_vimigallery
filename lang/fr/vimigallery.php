@@ -54,6 +54,7 @@ $string['displaymode_page'] = 'Sur une page séparée (lien et description)';
 $string['emptycomment'] = 'Le commentaire est vide.';
 $string['enablecompare'] = 'Activer la comparaison côte à côte';
 $string['enablecompare_help'] = 'Lorsque cette option est activée, une vue « Comparer » permet aux utilisateurs de placer deux cartes côte à côte et de voir leur degré de similarité.';
+$string['error:workingonlyvimipad'] = 'Les cartes, dans leur état actuel, ne peuvent être affichées qu’à partir d’une activité ViMi Pad. Pour un quiz, choisissez des solutions types ou les soumissions des apprenants.';
 $string['freshness'] = 'Fraîcheur';
 $string['freshness_help'] = 'En direct lit les entrées actuelles à chaque consultation de la galerie. Statique et instantané enregistrent une copie des cartes actuelles lorsque vous enregistrez l’activité ; actualisez-les ensuite depuis l’onglet organiser.';
 $string['freshness_live'] = 'En direct (toujours à jour)';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'Fichiers de cartes (JSON)';
 $string['sourcefiles_help'] = 'Téléversez une ou plusieurs cartes ViMi Pad exportées sous forme de fichiers JSON. Chaque fichier devient une carte dans la galerie.';
 $string['sourceheader'] = 'Cartes';
 $string['sourcemode'] = 'Afficher';
-$string['sourcemode_help'] = 'Référence affiche les solutions modèles des questions ViMi Pad du test.';
+$string['sourcemode_help'] = 'Solutions modèles : la carte de référence de l\'activité, ou celle des questions du ViMi Pad dans un quiz.
+
+Travaux des apprenants : les cartes telles qu’elles ont été soumises.
+
+Cartes dans leur état actuel (provenant uniquement des activités ViMi Pad) : les cartes telles qu’elles se présentent actuellement, qu’elles aient été soumises ou non. En mode groupe, la carte de chaque groupe est affichée séparément. Contrairement aux soumissions, ces cartes peuvent encore évoluer tant que les participants continuent à y travailler. Chacun ne voit que les cartes qu’il peut également voir dans l’activité ViMi Pad, sauf si la galerie est configurée pour enregistrer une copie pour tout le monde.';
 $string['sourcemode_reference'] = 'Solutions modèles';
 $string['sourcemode_submissions'] = 'Travaux des apprenants';
+$string['sourcemode_working'] = 'Cartes dans leur état actuel';
 $string['sourcetype'] = 'Source des cartes';
 $string['sourcetype_help'] = 'Fichiers téléversés : une ou plusieurs cartes JSON exportées. Un champ d’activité Base de données : les valeurs ViMi Pad enregistrées dans les entrées d’une activité Base de données.';
 $string['vimigallery:addinstance'] = 'Ajouter une nouvelle Galerie ViMi';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'Consulter une Galerie ViMi';
 $string['vimipadsource'] = 'Activité ViMi Pad';
 $string['vimipadsource_help'] = 'Choisissez une activité ViMi Pad de ce cours. En mode travaux, les cartes soumises deviennent la galerie, selon les règles d’accès de l’activité ; en mode référence, sa solution modèle est affichée aux évaluateurs.';
 $string['visible'] = 'Visible';
+$string['workingstate'] = 'Cette carte présente la version de travail actuelle';

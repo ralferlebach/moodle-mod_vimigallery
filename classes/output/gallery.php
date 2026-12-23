@@ -70,6 +70,37 @@ class gallery implements renderable {
     }
 
     /**
+     * One visible item by its id.
+     *
+     * @param string $itemid The item id.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    public function get_item(string $itemid): ?\stdClass {
+        if ($this->instance->freshness === 'live') {
+            $source = vimigallery_make_source($this->instance);
+            if ($source instanceof \mod_vimigallery\source\single_item_source) {
+                return $source->get_item($itemid);
+            }
+        }
+        foreach ($this->get_items() as $item) {
+            if ((string) $item->id === $itemid) {
+                return $item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the maps are working states rather than finished work.
+     *
+     * @return bool
+     */
+    public function shows_working_state(): bool {
+        return $this->instance->sourcetype === 'vimipad'
+            && $this->instance->sourcemode === \mod_vimigallery\source\vimipad_source::MODE_WORKING;
+    }
+
+    /**
      * Whether the map/list tabs should be shown.
      *
      * @return bool True to show tabs.

@@ -54,6 +54,7 @@ $string['displaymode_page'] = '別ページ（リンクと説明）';
 $string['emptycomment'] = 'コメントが空です。';
 $string['enablecompare'] = '横並び比較を有効にする';
 $string['enablecompare_help'] = '有効にすると、「比較」ビューで 2 つのマップを横並びに配置し、どの程度似ているかを確認できます。';
+$string['error:workingonlyvimipad'] = '現時点では、コンセプトマップはViMi Padのアクティビティからのみ表示可能です。クイズでは、模範解答または学習者の提出物を選択してください。';
 $string['freshness'] = '鮮度';
 $string['freshness_help'] = 'ライブはギャラリーを表示するたびに現在の項目を読み取ります。静的とスナップショットは活動を保存したときに現在のマップのコピーを保存します。後で整理タブから更新できます。';
 $string['freshness_live'] = 'ライブ（常に最新）';
@@ -100,9 +101,14 @@ $string['sourcefiles'] = 'マップファイル（JSON）';
 $string['sourcefiles_help'] = 'エクスポートした 1 つ以上の ViMi Pad マップを JSON ファイルとしてアップロードします。各ファイルがギャラリー内の 1 つのマップになります。';
 $string['sourceheader'] = 'マップ';
 $string['sourcemode'] = '表示';
-$string['sourcemode_help'] = '参照は小テストの ViMi Pad 問題の模範解答を表示します。';
+$string['sourcemode_help'] = '模範解答：アクティビティの参考マップ、またはクイズ内のViMi Padの質問に対する参考解答です。
+
+受講者の提出物：提出されたままのマップです。
+
+現在の状態のマップ（ViMi Padアクティビティからのみ）：提出済みか否かを問わず、現時点でのマップの状態です。グループモードでは、各グループのマップが個別に表示されます。提出物とは異なり、参加者が作業を続けている間は、これらのマップは変更可能です。ギャラリーが「全員分のコピーを保存する」設定になっていない限り、各参加者はViMi Padアクティビティでも閲覧可能なマップのみを確認できます。';
 $string['sourcemode_reference'] = '模範解答';
 $string['sourcemode_submissions'] = '受講者の提出物';
+$string['sourcemode_working'] = '現在の状態のマップ';
 $string['sourcetype'] = 'マップソース';
 $string['sourcetype_help'] = 'アップロードしたファイル：エクスポートした 1 つ以上の JSON マップ。「データベース」活動のフィールド：「データベース」活動の項目全体に保存された ViMi Pad の値。';
 $string['vimigallery:addinstance'] = '新しい ViMi ギャラリーを追加';
@@ -112,3 +118,4 @@ $string['vimigallery:view'] = 'ViMi ギャラリーを表示';
 $string['vimipadsource'] = 'ViMi Pad 活動';
 $string['vimipadsource_help'] = 'このコースの ViMi Pad 活動を選択します。提出モードでは、活動のアクセス規則に従って提出されたマップがギャラリーになります。参照モードでは、その模範解答が採点者に表示されます。';
 $string['visible'] = '表示';
+$string['workingstate'] = 'このマップは、現在作業中のバージョンです';

@@ -124,6 +124,7 @@ class mod_vimigallery_mod_form extends moodleform_mod {
         $mform->addElement('select', 'sourcemode', get_string('sourcemode', 'mod_vimigallery'), [
             'reference' => get_string('sourcemode_reference', 'mod_vimigallery'),
             'submissions' => get_string('sourcemode_submissions', 'mod_vimigallery'),
+            'working' => get_string('sourcemode_working', 'mod_vimigallery'),
         ]);
         $mform->setDefault('sourcemode', 'reference');
         $mform->addHelpButton('sourcemode', 'sourcemode', 'mod_vimigallery');
@@ -221,6 +222,21 @@ class mod_vimigallery_mod_form extends moodleform_mod {
         if (isset($selectors[$type])) {
             $defaultvalues[$selectors[$type]] = $cmid;
         }
+    }
+
+    /**
+     * Refuse the working state for sources that have none.
+     *
+     * @param array $data The submitted data.
+     * @param array $files The submitted files.
+     * @return array The errors, keyed by element name.
+     */
+    public function validation($data, $files) {
+        $errors = parent::validation($data, $files);
+        if (($data['sourcemode'] ?? '') === 'working' && ($data['sourcetype'] ?? '') === 'qtype') {
+            $errors['sourcemode'] = get_string('error:workingonlyvimipad', 'mod_vimigallery');
+        }
+        return $errors;
     }
 
     /**
