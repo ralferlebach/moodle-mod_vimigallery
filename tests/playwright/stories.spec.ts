@@ -265,4 +265,30 @@ test.describe('mod_vimigallery - the current working state', () => {
         expect((await get(env.workspaceB)).errorcode).toBe('invaliditem');
         await page.context().close();
     });
+
+    test('W3 - stored copies stay closed to other groups as well', async ({browser}) => {
+        const stored = `${env.baseURL}/mod/vimigallery/view.php?id=${env.storedCmid}&lang=en`;
+        const teacher = await pageAs(browser, env.teacher);
+        await openGallery(teacher, stored);
+        await expect(teacher.locator('.vimigallery-counter')).toContainText('1 / 2');
+        await expect(nodeIn(teacher, 'Idea of A')).toBeVisible({timeout: 30_000});
+        await teacher.locator('[data-vimigallery-next]').click();
+        await expect(nodeIn(teacher, 'Idea of B')).toBeVisible({timeout: 30_000});
+        const other = await slide(teacher).locator('[data-itemid]').getAttribute('data-itemid');
+        expect(Number(other)).toBeGreaterThan(0);
+
+        const student = await pageAs(browser, env.student);
+        await openGallery(student, stored);
+        await expect(nodeIn(student, 'Idea of A')).toBeVisible({timeout: 30_000});
+        await expect(student.locator('.vimigallery-slide')).toHaveCount(1);
+        await expect(student.locator('body')).not.toContainText('Group B');
+        const answer = await callService<{mapjson: string}>(
+            student, 'mod_vimigallery_get_item', {cmid: Number(env.storedCmid), itemid: other!}
+        );
+        expect(answer.errorcode).toBe('invaliditem');
+        await student.goto(stored.replace('view.php', 'arrange.php'));
+        await expect(student.locator('body')).not.toContainText('Group B');
+        await student.context().close();
+        await teacher.context().close();
+    });
 });

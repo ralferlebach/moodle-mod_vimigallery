@@ -37,6 +37,10 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         $paths[] = new restore_path_element('vimigallery_item', '/activity/vimigallery/items/item');
         if ($this->get_setting_value('userinfo')) {
             $paths[] = new restore_path_element(
+                'vimigallery_item_user',
+                '/activity/vimigallery/items/item/contributors/contributor'
+            );
+            $paths[] = new restore_path_element(
                 'vimigallery_comment',
                 '/activity/vimigallery/items/item/comments/comment'
             );
@@ -78,9 +82,9 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
     }
 
     /**
-     * Restore one comment on a map.
+     * Restore one contributor to a map that is joint work.
      *
-     * @param array $data The comment data.
+     * @param array $data The contributor data.
      * @return void
      */
     protected function process_vimigallery_item_user($data) {
@@ -140,6 +144,9 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         global $DB;
 
         $gallery = $DB->get_record('vimigallery', ['id' => $this->task->get_activityid()]);
+        if ($gallery) {
+            $this->remap_working_keys((int) $gallery->id);
+        }
         if (!$gallery || empty($gallery->sourcecmid) || $gallery->sourcetype === 'upload') {
             return;
         }
@@ -167,5 +174,31 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
             }
         }
         $DB->update_record('vimigallery', $update);
+    }
+
+    /**
+     * Point copies of working states at the restored maps they came from.
+     *
+     * The key decides who may look at such a copy, so an id of the old site must
+     * not stay: here it could belong to anybody's map. Without the original the
+     * copy gets a key no map has, and nobody sees it.
+     *
+     * @param int $galleryid The restored gallery.
+     * @return void
+     */
+    private function remap_working_keys(int $galleryid): void {
+        global $DB;
+
+        $items = $DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey');
+        foreach ($items as $item) {
+            if (!\mod_vimigallery\source\vimipad_source::is_working_key($item->sourcekey)) {
+                continue;
+            }
+            $oldid = (int) preg_replace('/\D/', '', $item->sourcekey);
+            $newid = (int) $this->get_mappingid('vimipad_workspace', $oldid, 0);
+            $DB->set_field('vimigallery_item', 'sourcekey', preg_replace('/\d+$/', (string) $newid, $item->sourcekey), [
+                'id' => $item->id,
+            ]);
+        }
     }
 }

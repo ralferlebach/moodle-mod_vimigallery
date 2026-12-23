@@ -29,6 +29,7 @@ export interface GalleryEnv {
     cmid: string;
     /** The live gallery on unsubmitted group work, and the activity it shows. */
     workingCmid: string;
+    storedCmid: string;
     padCmid: string;
     /** The workspaces of the two groups; the student belongs to group A. */
     workspaceA: string;
@@ -64,6 +65,7 @@ export function readEnv(): GalleryEnv {
         displayPath: process.env.VIMIGALLERY_DISPLAY_PATH ?? '',
         cmid: need('VIMIGALLERY_CMID'),
         workingCmid: need('VIMIGALLERY_WORKING_CMID'),
+        storedCmid: need('VIMIGALLERY_STORED_CMID'),
         padCmid: need('VIMIGALLERY_PAD_CMID'),
         workspaceA: need('VIMIGALLERY_WORKSPACE_A'),
         workspaceB: need('VIMIGALLERY_WORKSPACE_B'),

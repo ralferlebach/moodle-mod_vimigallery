@@ -53,31 +53,13 @@ class compare implements renderable {
         $gallery = new gallery($cm);
         $this->cm = $cm;
         $this->instance = $gallery->instance;
-        $this->items = $gallery->get_items();
-        $this->left = $this->find($leftid);
-        $this->right = $this->find($rightid);
+        $this->items = $gallery->get_outline();
+        $this->left = $leftid === '' ? null : $gallery->get_item($leftid);
+        $this->right = $rightid === '' ? null : $gallery->get_item($rightid);
     }
 
     /**
-     * Resolve an item by its id within this gallery.
-     *
-     * @param string $id The requested item id.
-     * @return \stdClass|null The item, or null if not found.
-     */
-    protected function find(string $id) {
-        if ($id === '') {
-            return null;
-        }
-        foreach ($this->items as $item) {
-            if ((string) $item->id === $id) {
-                return $item;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * All items, for building the selector dropdowns.
+     * All items in outline, for building the selector dropdowns.
      *
      * @return array The gallery items.
      */

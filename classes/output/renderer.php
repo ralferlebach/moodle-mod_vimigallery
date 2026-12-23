@@ -38,7 +38,7 @@ class renderer extends plugin_renderer_base {
      * @return string HTML.
      */
     protected function render_gallery(gallery $gallery): string {
-        $items = $gallery->get_items();
+        $items = $gallery->get_outline();
         if (empty($items)) {
             return html_writer::div(
                 get_string('nomaps', 'mod_vimigallery'),
@@ -244,11 +244,12 @@ class renderer extends plugin_renderer_base {
         $rootid = 'vimigallerycmp_' . $compare->instance->id;
 
         // Build the two selectors as a plain GET form.
+        // The texts are escaped here: html_writer::select() prints them as they are.
         $options = ['' => get_string('choosemap', 'mod_vimigallery')];
         $index = 1;
         foreach ($items as $item) {
             $label = ($item->authorname !== '')
-                ? $item->authorname
+                ? s($item->authorname)
                 : get_string('mapn', 'mod_vimigallery', $index);
             $options[(string) $item->id] = $label;
             $index++;

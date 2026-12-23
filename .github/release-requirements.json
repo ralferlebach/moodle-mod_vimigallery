@@ -15,8 +15,18 @@
       "CI complete"
     ],
     "playwright.yml": [
-      "Browser stories"
+      "Resolve mod_vimipad",
+      "Browser stories / MOODLE_405_STABLE",
+      "Browser stories / MOODLE_503_STABLE"
+    ],
+    "security.yml": [
+      "npm audit",
+      "Workflow lint",
+      "Static rules"
     ]
   },
-  "core_repository": "ralferlebach/moodle-mod_vimipad"
+  "core_repository": "ralferlebach/moodle-mod_vimipad",
+  "without_core": [
+    "security.yml"
+  ]
 }

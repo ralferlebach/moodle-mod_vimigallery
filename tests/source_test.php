@@ -348,4 +348,65 @@ final class source_test extends \advanced_testcase {
         $this->assertCount(1, $source->get_items($student1->id));
         $this->assertCount(0, $source->get_items($student2->id));
     }
+
+    /**
+     * Whoever grades one group sees the answers of that group, and somebody without
+     * a group none but their own.
+     */
+    public function test_qtype_submissions_in_separate_groups(): void {
+        global $CFG;
+        $this->require_peer('question/type/vimipad/tests/helper.php', 'qtype_vimipad');
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $quiz = $gen->get_plugin_generator('mod_quiz')->create_instance([
+            'course' => $course->id, 'grade' => 100.0, 'sumgrades' => 1, 'groupmode' => SEPARATEGROUPS,
+        ]);
+        $cm = get_coursemodule_from_instance('quiz', $quiz->id);
+        $questions = $gen->get_plugin_generator('core_question');
+        $question = $questions->create_question('vimipad', 'stub', ['category' => $questions->create_question_category()->id]);
+        quiz_add_quiz_question($question->id, $quiz);
+
+        $users = [];
+        foreach (['A', 'B'] as $name) {
+            $group = $gen->create_group(['courseid' => $course->id]);
+            foreach (['student', 'teacher'] as $role) {
+                $users[$name . $role] = $gen->create_and_enrol($course, $role);
+                $gen->create_group_member(['groupid' => $group->id, 'userid' => $users[$name . $role]->id]);
+            }
+            $this->submit_attempt($quiz, (int) $users[$name . 'student']->id, $this->map());
+        }
+        $loner = $gen->create_and_enrol($course, 'teacher');
+        $editor = $gen->create_and_enrol($course, 'editingteacher');
+
+        $source = new \mod_vimigallery\source\qtype_source($cm->id, 'submissions');
+        $seen = fn(\stdClass $user): array => array_column($source->get_items((int) $user->id), 'sourceuserid');
+        foreach (['A', 'B'] as $name) {
+            $own = [(int) $users[$name . 'student']->id];
+            $this->assertSame($own, $seen($users[$name . 'teacher']));
+            $this->assertSame($own, $seen($users[$name . 'student']));
+        }
+        $this->assertSame([], $seen($loner));
+        $this->assertCount(2, $seen($editor));
+
+        // A hidden quiz shows nothing to students.
+        set_coursemodule_visible($cm->id, 0);
+        $this->assertSame([], $seen($users['Astudent']));
+    }
+
+    /**
+     * A source that is gone is empty, not an error.
+     */
+    public function test_missing_activity(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        foreach (['qtype_source', 'vimipad_source'] as $class) {
+            $class = '\\mod_vimigallery\\source\\' . $class;
+            foreach (['reference', 'submissions', 'working'] as $mode) {
+                $this->assertSame([], (new $class(987654, $mode))->get_items());
+            }
+        }
+        $this->assertSame([], (new datafield_source(987654, 1))->get_items());
+    }
 }

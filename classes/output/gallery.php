@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use cm_info;
+use mod_vimigallery\source\vimipad_source;
 use renderable;
 
 /**
@@ -33,6 +34,9 @@ class gallery implements renderable {
     /** @var \stdClass The gallery instance record. */
     public \stdClass $instance;
 
+    /** @var array[] For each user id, the working maps they may see, as key => anything. */
+    private array $workingkeys = [];
+
     /**
      * Constructor.
      *
@@ -45,28 +49,97 @@ class gallery implements renderable {
     }
 
     /**
+     * The source to read at every view, if this gallery has one.
+     *
+     * Uploads and materialised (static/snapshot) sources come from the stored items.
+     *
+     * @return \mod_vimigallery\source\source_interface|null The source, or null for stored items.
+     */
+    private function live_source(): ?\mod_vimigallery\source\source_interface {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        return $this->instance->freshness === 'live' ? vimigallery_make_source($this->instance) : null;
+    }
+
+    /**
      * The visible items in display order.
+     *
+     * A live source is read fresh, per viewer, honouring the rules of its activity.
      *
      * @return \stdClass[] The item records.
      */
     public function get_items(): array {
+        $source = $this->live_source();
+        return $source !== null ? $source->get_items() : $this->stored_items('*');
+    }
+
+    /**
+     * The visible items for a page that shows the first map and fetches the others
+     * when somebody turns to them. An item without its map has an empty mapjson.
+     *
+     * @return \stdClass[] The item records.
+     */
+    public function get_outline(): array {
         global $DB;
 
-        // A live datafield source is read fresh, per viewer, honouring the source
-        // database's access rules. Uploads and materialised (static/snapshot)
-        // sources come from the stored items.
-        if ($this->instance->freshness === 'live') {
-            $source = vimigallery_make_source($this->instance);
-            if ($source !== null) {
-                return $source->get_items();
-            }
+        $source = $this->live_source();
+        if ($source !== null) {
+            return $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
         }
+        $items = $this->stored_items('id, galleryid, sortorder, profile, authorname, sourcekey');
+        foreach ($items as $index => $item) {
+            $item->mapjson = $index === 0
+                ? (string) $DB->get_field('vimigallery_item', 'mapjson', ['id' => $item->id])
+                : '';
+        }
+        return $items;
+    }
 
-        return array_values($DB->get_records(
+    /**
+     * The stored items this viewer may open.
+     *
+     * @param string $fields The columns to read.
+     * @return \stdClass[] The item records.
+     */
+    private function stored_items(string $fields): array {
+        global $DB;
+
+        $items = $DB->get_records(
             'vimigallery_item',
             ['galleryid' => $this->instance->id, 'visible' => 1],
-            'sortorder ASC'
-        ));
+            'sortorder ASC',
+            $fields
+        );
+        return array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
+    }
+
+    /**
+     * Whether a user may open a stored map.
+     *
+     * Uploaded maps, model solutions and submissions were put on show by whoever
+     * set up the gallery. A copy of a working state is different: nobody handed it
+     * in, so it stays under the rules of its ViMi Pad activity, as they are now.
+     * If the activity or the map is gone, nobody can be asked and nothing is shown.
+     *
+     * @param \stdClass $item The stored item.
+     * @param int|null $userid The user, or null for the current user.
+     * @return bool
+     */
+    public function may_open(\stdClass $item, ?int $userid = null): bool {
+        global $CFG, $USER;
+
+        if (!$this->shows_working_state() && !vimipad_source::is_working_key($item->sourcekey)) {
+            return true;
+        }
+        $userid = $userid ?? (int) $USER->id;
+        if (!isset($this->workingkeys[$userid])) {
+            require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+            $source = $this->shows_working_state() ? vimigallery_make_source($this->instance) : null;
+            $this->workingkeys[$userid] = $source instanceof vimipad_source
+                ? array_flip($source->viewable_working_keys($userid)) : [];
+        }
+        return isset($this->workingkeys[$userid][(string) $item->sourcekey]);
     }
 
     /**
@@ -76,18 +149,24 @@ class gallery implements renderable {
      * @return \stdClass|null The item, or null if this viewer cannot see it.
      */
     public function get_item(string $itemid): ?\stdClass {
-        if ($this->instance->freshness === 'live') {
-            $source = vimigallery_make_source($this->instance);
-            if ($source instanceof \mod_vimigallery\source\single_item_source) {
-                return $source->get_item($itemid);
-            }
+        global $DB;
+
+        $source = $this->live_source();
+        if ($source instanceof \mod_vimigallery\source\single_item_source) {
+            return $source->get_item($itemid);
         }
-        foreach ($this->get_items() as $item) {
-            if ((string) $item->id === $itemid) {
-                return $item;
+        if ($source !== null) {
+            foreach ($source->get_items() as $item) {
+                if ((string) $item->id === $itemid) {
+                    return $item;
+                }
             }
+            return null;
         }
-        return null;
+        $item = ctype_digit($itemid) ? $DB->get_record('vimigallery_item', [
+            'id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1,
+        ]) : false;
+        return $item && $this->may_open($item) ? $item : null;
     }
 
     /**
@@ -97,7 +176,7 @@ class gallery implements renderable {
      */
     public function shows_working_state(): bool {
         return $this->instance->sourcetype === 'vimipad'
-            && $this->instance->sourcemode === \mod_vimigallery\source\vimipad_source::MODE_WORKING;
+            && $this->instance->sourcemode === vimipad_source::MODE_WORKING;
     }
 
     /**

@@ -342,6 +342,138 @@ final class working_state_test extends \advanced_testcase {
     }
 
     /**
+     * The group names on the page of a gallery for a user, and whether every way
+     * to a single stored map agrees with that.
+     *
+     * @param stdClass $gallery The gallery.
+     * @param stdClass $user The viewer.
+     * @return string[]
+     */
+    private function opened(stdClass $gallery, stdClass $user): array {
+        global $DB, $PAGE;
+        $this->setUser($user);
+        $cminfo = get_fast_modinfo($this->course->id)->get_cm($gallery->cmid);
+        $cm = get_coursemodule_from_id('vimigallery', $gallery->cmid);
+        $listed = array_column((new gallery($cminfo))->get_items(), 'authorname', 'id');
+        foreach ($DB->get_records('vimigallery_item', ['galleryid' => $gallery->id]) as $item) {
+            $id = (string) $item->id;
+            $expected = isset($listed[$item->id]);
+            $works = function (callable $call): bool {
+                try {
+                    $call();
+                    return true;
+                } catch (\moodle_exception $e) {
+                    $this->assertSame('invaliditem', $e->errorcode);
+                    return false;
+                }
+            };
+            $this->assertSame($expected, $works(fn() => get_item::execute((int) $gallery->cmid, $id)));
+            $this->assertSame($expected, $works(fn() => external\post_comment::execute((int) $gallery->cmid, (int) $id, 'Hi')));
+            $compare = new output\compare($cminfo, $id, $id);
+            $this->assertSame($expected, $compare->get_left() !== null);
+            $PAGE = new \moodle_page();
+            $PAGE->set_url('/mod/vimigallery/view.php');
+            $PAGE->set_context(\context_module::instance($cm->id));
+            $html = $PAGE->get_renderer('mod_vimigallery')->render(new gallery($cminfo));
+            $this->assertSame(count($listed), substr_count($html, 'class="vimigallery-slide"'));
+            if (!$expected) {
+                $this->assertStringNotContainsString($item->authorname, $html);
+            }
+        }
+        return array_values($listed);
+    }
+
+    /**
+     * A stored copy is no way around the rules of the activity: whoever may not
+     * open a group's map there cannot open the copy either, and a right that is
+     * taken away later is gone in the gallery as well.
+     *
+     * @dataProvider frozen_provider
+     * @param string $freshness The freshness setting.
+     */
+    public function test_stored_copies_follow_the_rules_of_the_activity(string $freshness): void {
+        global $DB;
+        $this->prepare_groups();
+        $gen = $this->getDataGenerator();
+        $student = $gen->create_and_enrol($this->course, 'student');
+        $gen->create_group_member(['groupid' => $this->groups['A']->id, 'userid' => $student->id]);
+        $loner = $gen->create_and_enrol($this->course, 'student');
+        $grader = $gen->create_and_enrol($this->course, 'editingteacher');
+        $tutorrole = $gen->create_role(['archetype' => 'student']);
+        assign_capability('mod/vimipad:viewallgroups', CAP_ALLOW, $tutorrole, \context_system::instance(), true);
+        $tutor = $gen->create_user();
+        $gen->enrol_user($tutor->id, $this->course->id, $tutorrole);
+
+        // Taken by somebody who sees every group.
+        $this->setAdminUser();
+        $gallery = $this->gallery($freshness);
+        $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $gallery->id]);
+        $this->assertSame(2, $DB->count_records('vimigallery_item', ['galleryid' => $gallery->id]));
+        $this->assertSame(['Group A', 'Group B'], $this->opened($gallery, get_admin()));
+        $this->assertSame(['Group A'], $this->opened($gallery, $student));
+        $this->assertSame([], $this->opened($gallery, $loner));
+        $this->assertSame(['Group A', 'Group B'], $this->opened($gallery, $tutor));
+        $this->assertSame(['Group A', 'Group B'], $this->opened($gallery, $grader));
+
+        // Cross-group viewing is switched off after the copy was taken.
+        $DB->set_field('vimipad', 'allowcrossgroupview', 0, ['id' => $this->pad->id]);
+        $this->assertSame([], $this->opened($gallery, $tutor));
+        $this->assertSame([], $this->opened($gallery, $grader));
+        $this->assertSame(['Group A'], $this->opened($gallery, $student));
+
+        // Leaving the group ends it too.
+        groups_remove_member($this->groups['A']->id, $student->id);
+        $this->assertSame([], $this->opened($gallery, $student));
+
+        // Visible groups open every group, a grouping only its own.
+        $DB->set_field('course_modules', 'groupmode', VISIBLEGROUPS, ['id' => $this->pad->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertSame(['Group A', 'Group B'], $this->opened($gallery, $loner));
+        $grouping = $gen->create_grouping(['courseid' => $this->course->id]);
+        $gen->create_grouping_group(['groupingid' => $grouping->id, 'groupid' => $this->groups['B']->id]);
+        $DB->set_field('course_modules', 'groupingid', $grouping->id, ['id' => $this->pad->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertSame(['Group B'], $this->opened($gallery, $loner));
+
+        // A hidden activity hides its maps, a deleted map its copy.
+        $DB->set_field('course_modules', 'visible', 0, ['id' => $this->pad->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertSame([], $this->opened($gallery, $loner));
+        $DB->set_field('course_modules', 'visible', 1, ['id' => $this->pad->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $DB->delete_records('vimipad_workspace', ['groupid' => $this->groups['B']->id]);
+        $this->assertSame([], $this->opened($gallery, $loner));
+        $this->assertSame([], $this->opened($gallery, get_admin()));
+
+        // Without the activity there is nobody to ask.
+        $this->delete_activity($this->course, (int) $this->pad->cmid);
+        $this->assertSame([], $this->opened($gallery, get_admin()));
+    }
+
+    /**
+     * Submissions stay what they were: put on show for every reader of a stored
+     * gallery by whoever set it up.
+     */
+    public function test_other_stored_sources_are_unchanged(): void {
+        global $DB;
+        $this->prepare_groups();
+        $loner = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $workspace = $DB->get_record('vimipad_workspace', ['groupid' => $this->groups['A']->id]);
+        $snapshotid = $DB->insert_record('vimipad_snapshot', (object) [
+            'workspaceid' => $workspace->id, 'revision' => 1, 'submittedby' => 2, 'status' => 1,
+            'snapshotjson' => json_encode(\mod_vimipad\api\map::current_value((int) $workspace->id, 'conceptmap')),
+            'timecreated' => time(),
+        ]);
+        $DB->set_field('vimipad_workspace', 'submittedsnapshotid', $snapshotid, ['id' => $workspace->id]);
+        $this->setAdminUser();
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', [
+            'course' => $this->course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $this->pad->cmid,
+            'sourcemode' => 'submissions', 'freshness' => 'static', 'allowcomments' => 1,
+        ]);
+        $this->assertSame(['Group A'], $this->opened($gallery, $loner));
+    }
+
+    /**
      * The bound holds and keeps the maps worked on last.
      */
     public function test_number_of_items_is_bounded(): void {
@@ -391,6 +523,21 @@ final class working_state_test extends \advanced_testcase {
             if ($file->getExtension() === 'php') {
                 $this->assertStringNotContainsString('mod_vimipad\\local', file_get_contents($file->getPathname()));
             }
+        }
+    }
+
+    /**
+     * Deletes an activity the way the running Moodle version wants it.
+     *
+     * @param \stdClass $course The course.
+     * @param int $cmid The course module.
+     */
+    private function delete_activity(\stdClass $course, int $cmid): void {
+        if (method_exists(\core_courseformat\local\cmactions::class, 'delete')) {
+            // Since Moodle 5.2.
+            \core_courseformat\formatactions::cm($course)->delete($cmid);
+        } else {
+            course_delete_module($cmid);
         }
     }
 }

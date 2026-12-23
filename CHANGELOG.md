@@ -2,6 +2,37 @@
 
 
 
+## 1.1.0-dev, build 2026122301
+
+### Security
+- The name of an author was put into the menus of the comparison page without
+  escaping. An uploaded map file could name a script as its author.
+- Stored copies of current maps (static and snapshot galleries) were shown to
+  everybody who could open the gallery. They now follow the rules of the ViMi Pad
+  activity at every view, as live galleries do, for the page, a single map, the
+  comparison and comments. (#8)
+
+### Fixed
+- A page with the current maps of many groups put every map together, although it
+  shows only the first. It now asks the database no more often for a hundred groups
+  than for three. Stored galleries read only the first map as well.
+- Contributors of a stored map were lost in a restore, and stored copies of current
+  maps still pointed to the maps of the old course.
+
+### Build and tests
+- Coverage counts lines and branches, separately for PHP and JavaScript, and shows
+  the changed lines on their own. A missing report, one from another commit, or one
+  that leaves out a file of the plugin stops the pipeline. The floors in
+  .github/coverage.json warn until the maintainer confirms them.
+- PHPCompatibility for PHP 8.2 to 8.4, and Semgrep with own rules for the ways data
+  enters and leaves a Moodle plugin. Both are tried on examples first.
+- The browser stories run on development as well, on Moodle 4.5 and 5.3.
+- A release also needs the security workflow and the browser stories of both
+  Moodle versions. A skipped PHP unit test fails the run.
+- The tests of the quiz and database sources run in every pipeline.
+- Load test with galleries on several sources, and requests for maps of other
+  groups: tests/load/sources.php.
+
 ## 1.1.0-dev, build 2026122300
 
 ### Added

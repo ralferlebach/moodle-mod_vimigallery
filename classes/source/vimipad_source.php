@@ -68,16 +68,43 @@ class vimipad_source implements single_item_source {
      * @return \stdClass[] The visible maps.
      */
     public function get_items(?int $userid = null): array {
-        global $DB, $USER;
+        global $USER;
 
-        $userid = $userid ?? (int) $USER->id;
+        return $this->collect($userid ?? (int) $USER->id, false);
+    }
+
+    /**
+     * What an album page needs: the same items, but of the current maps only the first
+     * one complete. The others are put together when somebody turns to them, so a page
+     * costs the same for three groups and for three hundred.
+     *
+     * Contributors are left out too. They matter only for copies that are kept.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass[] The items; an empty mapjson means "not fetched".
+     */
+    public function get_outline(?int $userid = null): array {
+        global $USER;
+
+        return $this->collect($userid ?? (int) $USER->id, true);
+    }
+
+    /**
+     * The maps the viewer may see, complete or in outline.
+     *
+     * @param int $userid The viewer.
+     * @param bool $outline Whether the outline is enough.
+     * @return \stdClass[] The items.
+     */
+    private function collect(int $userid, bool $outline): array {
+        global $DB;
 
         $cm = $this->visible_cm($userid);
         if ($cm === null) {
             return [];
         }
         if ($this->mode === self::MODE_WORKING) {
-            return $this->working_items($userid);
+            return $this->working_items($userid, null, $outline);
         }
         $context = \context_module::instance($cm->id);
         $cangrade = has_capability('mod/vimipad:grade', $context, $userid);
@@ -93,7 +120,7 @@ class vimipad_source implements single_item_source {
             ]);
         }
 
-        return $this->submission_items($cm, $context, $userid, $cangrade);
+        return $this->submission_items($cm, $context, $userid, $cangrade, $outline);
     }
 
     /**
@@ -110,7 +137,7 @@ class vimipad_source implements single_item_source {
 
         $userid = $userid ?? (int) $USER->id;
         if ($this->mode === self::MODE_WORKING && $this->visible_cm($userid) !== null) {
-            return $this->working_items($userid, $itemid)[0] ?? null;
+            return $this->working_items($userid, $itemid, true)[0] ?? null;
         }
         foreach ($this->get_items($userid) as $item) {
             if ((string) $item->id === $itemid) {
@@ -118,6 +145,38 @@ class vimipad_source implements single_item_source {
             }
         }
         return null;
+    }
+
+    /**
+     * The identities of the working maps a viewer may see right now.
+     *
+     * For stored copies: a copy keeps the content of the day it was taken, but
+     * who may look at it is decided by the activity today.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return string[] The origin keys, none if the activity is out of reach.
+     */
+    public function viewable_working_keys(?int $userid = null): array {
+        global $USER;
+
+        $userid = $userid ?? (int) $USER->id;
+        if ($this->visible_cm($userid) === null) {
+            return [];
+        }
+        return array_map(
+            static fn(\stdClass $workspace): string => self::WORKING_KEY . $workspace->id,
+            \mod_vimipad\api\workspaces::viewable($this->cmid, $userid)
+        );
+    }
+
+    /**
+     * Whether a stored origin key belongs to a working map.
+     *
+     * @param string|null $key The origin key.
+     * @return bool
+     */
+    public static function is_working_key(?string $key): bool {
+        return preg_match('/^' . self::WORKING_KEY . '\d+$/', (string) $key) === 1;
     }
 
     /**
@@ -147,9 +206,10 @@ class vimipad_source implements single_item_source {
      *
      * @param int $userid The viewer.
      * @param string|null $only Build just the item with this id.
+     * @param bool $outline Leave out all maps but the first, and the contributors.
      * @return \stdClass[] The gallery items.
      */
-    protected function working_items(int $userid, ?string $only = null): array {
+    protected function working_items(int $userid, ?string $only = null, bool $outline = false): array {
         $workspaces = \mod_vimipad\api\workspaces::viewable($this->cmid, $userid);
 
         // Beyond the bound, keep the maps worked on last, then restore the order
@@ -164,21 +224,27 @@ class vimipad_source implements single_item_source {
         }
 
         $names = \mod_vimigallery\local\comment_service::author_names(array_column($workspaces, 'userid'));
+        $groupnames = $this->group_names(array_column($workspaces, 'groupid'));
         $entries = [];
         foreach ($workspaces as $workspace) {
-            $value = \mod_vimipad\api\map::current_value($workspace->id, $workspace->profile);
-            // The time of reading is not part of the map. Leaving it out keeps an
-            // unchanged map byte-identical from one refresh to the next.
-            unset($value['metadata']);
+            $mapjson = '';
+            if (!$outline || $entries === []) {
+                $value = \mod_vimipad\api\map::current_value($workspace->id, $workspace->profile);
+                // The time of reading is not part of the map. Leaving it out keeps an
+                // unchanged map byte-identical from one refresh to the next.
+                unset($value['metadata']);
+                $mapjson = json_encode($value);
+            }
             $entries[] = (object) [
-                'mapjson' => json_encode($value),
+                'mapjson' => $mapjson,
+                'profile' => $workspace->profile,
                 'authorname' => $workspace->groupid > 0
-                    ? (string) groups_get_group_name($workspace->groupid)
+                    ? ($groupnames[$workspace->groupid] ?? '')
                     : ($names[$workspace->userid] ?? ''),
                 'sourceuserid' => $workspace->userid > 0 ? $workspace->userid : null,
                 // A map without a single owner is joint work, so everyone who
                 // contributed is recorded for the privacy API.
-                'contributors' => $workspace->userid > 0
+                'contributors' => $workspace->userid > 0 || $outline
                     ? []
                     : \mod_vimipad\api\submissions::workspace_contributors($workspace->id),
                 'originkey' => self::WORKING_KEY . $workspace->id,
@@ -194,9 +260,10 @@ class vimipad_source implements single_item_source {
      * @param \context_module $context The source context.
      * @param int $userid The viewer.
      * @param bool $cangrade Whether the viewer may grade in the source activity.
+     * @param bool $outline Leave out the contributors.
      * @return array The gallery items.
      */
-    protected function submission_items($cm, $context, int $userid, bool $cangrade): array {
+    protected function submission_items($cm, $context, int $userid, bool $cangrade, bool $outline = false): array {
         global $DB;
 
         $params = ['vimipadid' => $cm->instance];
@@ -216,7 +283,7 @@ class vimipad_source implements single_item_source {
         // Bounded and newest-first, then restored to chronological order.
         $rows = array_reverse($DB->get_records_sql($sql, $params, 0, self::MAX_ITEMS), true);
 
-        return $this->as_items($this->as_entries($rows));
+        return $this->as_items($this->as_entries($rows, $outline));
     }
 
     /**
@@ -266,29 +333,26 @@ class vimipad_source implements single_item_source {
      * Label each submitted snapshot with its owner, batching the name lookups.
      *
      * @param array $rows The snapshot rows.
+     * @param bool $outline Leave out the contributors.
      * @return array The entries ready for as_items().
      */
-    protected function as_entries(array $rows): array {
-        // One query for the users; the group cache is filled once rather than
-        // per submitted workspace.
+    protected function as_entries(array $rows, bool $outline = false): array {
+        // One query for the users and one for the groups.
         $names = \mod_vimigallery\local\comment_service::author_names(
             array_map(fn($r) => (int) $r->userid, $rows)
         );
-        $groupnames = [];
+        $groupnames = $this->group_names(array_map(fn($r) => (int) $r->groupid, $rows));
 
         $entries = [];
         foreach ($rows as $row) {
             $groupid = (int) $row->groupid;
-            if ($groupid > 0 && !array_key_exists($groupid, $groupnames)) {
-                $groupnames[$groupid] = (string) groups_get_group_name($groupid);
-            }
             $entries[] = (object) [
                 'mapjson' => $row->mapjson,
-                'authorname' => $groupid > 0 ? $groupnames[$groupid] : ($names[(int) $row->userid] ?? ''),
+                'authorname' => $groupid > 0 ? ($groupnames[$groupid] ?? '') : ($names[(int) $row->userid] ?? ''),
                 'sourceuserid' => $groupid > 0 ? null : (int) $row->userid,
                 // A group map is joint work: one owner id cannot describe it, so
                 // the contributors travel alongside and the gallery records them.
-                'contributors' => $groupid > 0
+                'contributors' => $groupid > 0 && !$outline
                     ? \mod_vimipad\api\submissions::contributors((int) $row->id)
                     : [],
                 // Identify the submission by its snapshot, not by its position.
@@ -299,22 +363,20 @@ class vimipad_source implements single_item_source {
     }
 
     /**
-     * Resolve an author label from a workspace owner (user or group).
+     * The names of groups in one query.
      *
-     * @param int $ownerid The workspace user id (0 if a group workspace).
-     * @param int $groupid The workspace group id (0 if an individual workspace).
-     * @return string The author label.
+     * @param int[] $groupids The groups; 0 stands for none.
+     * @return string[] Group id => name.
      */
-    protected function author_name(int $ownerid, int $groupid): string {
-        if ($groupid) {
-            $name = groups_get_group_name($groupid);
-            return $name !== false ? (string) $name : '';
+    protected function group_names(array $groupids): array {
+        global $DB;
+
+        $groupids = array_values(array_unique(array_filter($groupids)));
+        if ($groupids === []) {
+            return [];
         }
-        if ($ownerid) {
-            $user = \core_user::get_user($ownerid, '*', IGNORE_MISSING);
-            return $user ? fullname($user) : '';
-        }
-        return '';
+        [$insql, $params] = $DB->get_in_or_equal($groupids);
+        return array_map('strval', $DB->get_records_select_menu('groups', "id $insql", $params, '', 'id, name'));
     }
 
     /**
@@ -327,15 +389,18 @@ class vimipad_source implements single_item_source {
         $items = [];
         $sortorder = 0;
         foreach ($entries as $entry) {
-            if ($entry->mapjson === null || trim((string) $entry->mapjson) === '') {
-                continue;
+            if (isset($entry->profile)) {
+                // A current map, which its activity put together a moment ago or will
+                // put together when it is asked for.
+                $profile = $entry->profile;
+            } else {
+                $decoded = json_decode((string) $entry->mapjson, true);
+                if (!is_array($decoded) || !isset($decoded['nodes'])) {
+                    continue;
+                }
+                $profile = isset($decoded['profile']) && is_string($decoded['profile'])
+                    ? $decoded['profile'] : 'conceptmap';
             }
-            $decoded = json_decode($entry->mapjson, true);
-            if (!is_array($decoded) || !isset($decoded['nodes'])) {
-                continue;
-            }
-            $profile = isset($decoded['profile']) && is_string($decoded['profile'])
-                ? $decoded['profile'] : 'conceptmap';
 
             $item = new \stdClass();
             $item->id = $entry->originkey ?? ('vp' . $sortorder);

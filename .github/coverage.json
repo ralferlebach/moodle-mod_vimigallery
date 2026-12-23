@@ -1,0 +1,9 @@
+{
+  "confirmed": false,
+  "floors": {
+    "php-lines": 64.2,
+    "php-branches": 83.3,
+    "js-lines": 98.2,
+    "js-branches": 83.1
+  }
+}

@@ -1,12 +1,14 @@
 name: Playwright user stories
 
 # The user stories in a real browser. They need a live Moodle site, so they run
-# apart from the moodle-plugin-ci pipeline: on every push to main, because a
-# release requires them for exactly the released commit, weekly, and on demand.
+# apart from the moodle-plugin-ci pipeline: on every push to development and main; a
+# release requires them for exactly the released commit. Weekly, and on demand. The oldest
+# and the newest Moodle version run, because the browser side of Moodle changed in between.
 on:
   push:
     branches:
       - main
+      - development
   workflow_dispatch:
     inputs:
       vimipad_ref:
@@ -21,7 +23,7 @@ permissions:
 
 env:
   VIMIPAD_REPO: ralferlebach/moodle-mod_vimipad
-  VIMIPAD_REF: ${{ github.event.inputs.vimipad_ref || vars.VIMIPAD_RELEASE_REF || 'main' }}
+  VIMIPAD_REF: ${{ github.event.inputs.vimipad_ref || (github.ref_name == 'development' && 'development') || vars.VIMIPAD_RELEASE_REF || 'main' }}
 
 jobs:
   # The dependency is resolved once, to a commit, and every job checks out that
@@ -51,6 +53,9 @@ jobs:
             echo "::error::'$REF' is neither a tag, a branch nor a commit of $VIMIPAD_REPO."
             exit 1
           fi
+          if [ "$REF" = main ]; then
+            echo "::warning::No mod_vimipad release is named (VIMIPAD_RELEASE_REF), so its branch main was taken. A release of this plugin needs a tagged one."
+          fi
           echo "Qualified against mod_vimipad $REF -> $sha" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$REF $sha" > vimipad-core.txt
@@ -63,13 +68,19 @@ jobs:
           retention-days: 90
 
   playwright:
-    name: Browser stories
+    name: "Browser stories / ${{ matrix.moodle }}"
     needs: core
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { moodle: MOODLE_405_STABLE, php: '8.2', postgres: '16', docroot: moodle }
+          - { moodle: MOODLE_503_STABLE, php: '8.3', postgres: '17', docroot: moodle/public }
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: moodle
           POSTGRES_PASSWORD: moodle
@@ -81,7 +92,9 @@ jobs:
           --health-timeout=5s --health-retries=5
 
     env:
-      MOODLE_BRANCH: MOODLE_405_STABLE
+      MOODLE_BRANCH: ${{ matrix.moodle }}
+      # Moodle 5.1 moved everything the web server may see into public/.
+      DOCROOT: ${{ matrix.docroot }}
       DB: pgsql
       MOODLE_WWWROOT: http://localhost:8000
 
@@ -95,8 +108,8 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.2'
-          extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif
+          php-version: ${{ matrix.php }}
+          extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif, sodium
           ini-values: max_input_vars=5000
 
       - name: Set up Node
@@ -107,12 +120,17 @@ jobs:
       - name: Check out Moodle
         run: git clone --depth 1 --branch "$MOODLE_BRANCH" https://github.com/moodle/moodle.git moodle
 
+      # From 5.1 on Moodle does not run without its PHP packages.
+      - name: Install the PHP packages of Moodle
+        if: ${{ matrix.docroot != 'moodle' }}
+        run: composer install --working-dir=moodle --no-dev --no-interaction --no-progress --classmap-authoritative
+
       - name: Install plugin into Moodle
         env:
           CORE_SHA: ${{ needs.core.outputs.sha }}
         run: |
-          cp -a plugin moodle/mod/vimigallery
-          rm -rf moodle/mod/vimigallery/.git
+          cp -a plugin "$DOCROOT/mod/vimigallery"
+          rm -rf "$DOCROOT/mod/vimigallery/.git"
           # The gallery validates maps through mod_vimipad's public API, so the
           # dependency must be present.
           git clone --quiet "https://github.com/$VIMIPAD_REPO.git" /tmp/dep_vimipad
@@ -120,8 +138,8 @@ jobs:
           git -C /tmp/dep_vimipad checkout --quiet "$CORE_SHA"
           test "$(git -C /tmp/dep_vimipad rev-parse HEAD)" = "$CORE_SHA"
           echo "mod_vimipad $CORE_SHA"
-          cp -a /tmp/dep_vimipad moodle/mod/vimipad
-          rm -rf moodle/mod/vimipad/.git
+          cp -a /tmp/dep_vimipad "$DOCROOT/mod/vimipad"
+          rm -rf "$DOCROOT/mod/vimipad/.git"
 
       # install.php WRITES config.php itself and aborts when one already exists
       # ("The configuration file config.php already exists"), so we must not
@@ -148,7 +166,7 @@ jobs:
       - name: Start Moodle web server
         run: |
           cd moodle
-          PHP_CLI_SERVER_WORKERS=8 php -S localhost:8000 -t . >/tmp/moodle-server.log 2>&1 &
+          PHP_CLI_SERVER_WORKERS=8 php -S localhost:8000 -t "$GITHUB_WORKSPACE/$DOCROOT" >/tmp/moodle-server.log 2>&1 &
           for _ in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
               http://localhost:8000/login/index.php || true)
@@ -169,7 +187,7 @@ jobs:
       - name: Seed fixture
         run: |
           cd moodle
-          php mod/vimigallery/tests/playwright/seed.php > /tmp/seed.env
+          php "$GITHUB_WORKSPACE/$DOCROOT/mod/vimigallery/tests/playwright/seed.php" > /tmp/seed.env
           echo "Seeded variables:"
           sed -n "s/^export \([A-Z_][A-Z_]*\)=.*/  \1/p" /tmp/seed.env
           sed -n "s/^export \([A-Z_][A-Z_]*\)='\(.*\)'$/\1=\2/p" \
@@ -177,7 +195,7 @@ jobs:
 
       - name: Install Playwright and browsers
         run: |
-          cd moodle/mod/vimigallery/tests/playwright
+          cd "$DOCROOT/mod/vimigallery/tests/playwright"
           npm ci
           npx playwright install --with-deps chromium
 
@@ -185,7 +203,7 @@ jobs:
         env:
           VIMIGALLERY_BASE_URL: ${{ env.MOODLE_WWWROOT }}
         run: |
-          cd moodle/mod/vimigallery/tests/playwright
+          cd "$DOCROOT/mod/vimigallery/tests/playwright"
           npm test
 
       - name: Show server log on failure
@@ -196,9 +214,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.moodle }}
           path: |
-            moodle/mod/vimigallery/tests/playwright/playwright-report
-            moodle/mod/vimigallery/tests/playwright/test-results
+            ${{ matrix.docroot }}/mod/vimigallery/tests/playwright/playwright-report
+            ${{ matrix.docroot }}/mod/vimigallery/tests/playwright/test-results
           retention-days: 30
           if-no-files-found: ignore

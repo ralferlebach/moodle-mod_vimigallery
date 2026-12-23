@@ -38,13 +38,9 @@ final class backup_restore_test extends \advanced_testcase {
      * @return void
      */
     public function test_roundtrip_with_comments(): void {
-        global $DB, $USER, $CFG;
-        require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
-        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
-
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
-        $CFG->backup_file_logger_level = backup::LOG_NONE;
 
         // Source course with a fully configured gallery.
         $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
@@ -69,6 +65,42 @@ final class backup_restore_test extends \advanced_testcase {
         ]);
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
         local\comment_service::post($cm, $itemid, (int) $student->id, 'Great map');
+
+        $newcourseid = $this->roundtrip($course);
+
+        // The restored gallery keeps its settings.
+        $restored = $DB->get_record('vimigallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $this->assertEquals(1, $restored->allowcomments);
+        $this->assertEquals(1, $restored->enablecompare);
+        $this->assertEquals(2, $restored->completioncommentsmin);
+
+        // The item is restored with its content hash.
+        $items = $DB->get_records('vimigallery_item', ['galleryid' => $restored->id]);
+        $this->assertCount(1, $items);
+        $restoreditem = reset($items);
+        $this->assertSame(sha1($mapjson), $restoreditem->contenthash);
+        $this->assertSame('Alice', $restoreditem->authorname);
+
+        // The comment is restored, linked to the new item and the same user.
+        $comments = $DB->get_records('vimigallery_comment', ['galleryid' => $restored->id]);
+        $this->assertCount(1, $comments);
+        $restoredcomment = reset($comments);
+        $this->assertSame('Great map', $restoredcomment->content);
+        $this->assertEquals((int) $restoreditem->id, (int) $restoredcomment->itemid);
+        $this->assertEquals((int) $student->id, (int) $restoredcomment->userid);
+    }
+
+    /**
+     * Back up a course with user data and restore it as a new course.
+     *
+     * @param \stdClass $course The course.
+     * @return int The new course id.
+     */
+    private function roundtrip(\stdClass $course): int {
+        global $CFG, $USER;
+        require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
+        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+        $CFG->backup_file_logger_level = backup::LOG_NONE;
 
         // Backup the course with user data.
         $bc = new backup_controller(
@@ -104,26 +136,97 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertTrue($rc->execute_precheck());
         $rc->execute_plan();
         $rc->destroy();
+        return (int) $newcourseid;
+    }
 
-        // The restored gallery keeps its settings.
-        $restored = $DB->get_record('vimigallery', ['course' => $newcourseid], '*', MUST_EXIST);
-        $this->assertEquals(1, $restored->allowcomments);
-        $this->assertEquals(1, $restored->enablecompare);
-        $this->assertEquals(2, $restored->completioncommentsmin);
+    /**
+     * A stored working state follows its map into the new course, with everybody
+     * who worked on it, and stays closed to other groups there. Without the
+     * activity nobody can open it.
+     */
+    public function test_working_copies_after_a_restore(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $pad = $gen->create_module('vimipad', [
+            'course' => $course->id, 'collaborationmode' => 1, 'groupmode' => SEPARATEGROUPS,
+        ]);
+        $students = [];
+        foreach (['A', 'B'] as $name) {
+            $students[$name] = $gen->create_and_enrol($course, 'student');
+            $group = $gen->create_group(['courseid' => $course->id, 'name' => 'Group ' . $name]);
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $students[$name]->id]);
+            $wsid = $DB->insert_record('vimipad_workspace', (object) [
+                'vimipadid' => $pad->id, 'groupid' => $group->id, 'currentrevision' => 1, 'locked' => 0,
+                'timecreated' => time(), 'timemodified' => time(),
+            ]);
+            $DB->insert_record('vimipad_node', (object) [
+                'workspaceid' => $wsid, 'stableid' => 'node_' . $name, 'type' => 'concept', 'label' => 'Of ' . $name,
+                'contentformat' => 1, 'createdby' => $students[$name]->id, 'modifiedby' => $students[$name]->id,
+                'deleted' => 0, 'timecreated' => time(), 'timemodified' => time(),
+            ]);
+            $DB->insert_record('vimipad_operation', (object) [
+                'workspaceid' => $wsid, 'revision' => 1, 'operationtype' => 'node_create', 'userid' => $students[$name]->id,
+                'payloadjson' => json_encode(['stableid' => 'node_' . $name, 'type' => 'concept', 'label' => 'Of ' . $name]),
+                'timecreated' => time(),
+            ]);
+        }
+        $gen->create_module('vimigallery', [
+            'course' => $course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $pad->cmid,
+            'sourcemode' => 'working', 'freshness' => 'static',
+        ]);
 
-        // The item is restored with its content hash.
-        $items = $DB->get_records('vimigallery_item', ['galleryid' => $restored->id]);
-        $this->assertCount(1, $items);
-        $restoreditem = reset($items);
-        $this->assertSame(sha1($mapjson), $restoreditem->contenthash);
-        $this->assertSame('Alice', $restoreditem->authorname);
+        $newcourseid = $this->roundtrip($course);
 
-        // The comment is restored, linked to the new item and the same user.
-        $comments = $DB->get_records('vimigallery_comment', ['galleryid' => $restored->id]);
-        $this->assertCount(1, $comments);
-        $restoredcomment = reset($comments);
-        $this->assertSame('Great map', $restoredcomment->content);
-        $this->assertEquals((int) $restoreditem->id, (int) $restoredcomment->itemid);
-        $this->assertEquals((int) $student->id, (int) $restoredcomment->userid);
+        $gallery = $DB->get_record('vimigallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $newpad = $DB->get_record('vimipad', ['course' => $newcourseid], '*', MUST_EXIST);
+        $items = $DB->get_records('vimigallery_item', ['galleryid' => $gallery->id], 'sortorder');
+        $this->assertCount(2, $items);
+        $keys = array_map(fn($id) => 'vpw' . $id, $DB->get_fieldset_select('vimipad_workspace', 'id', 'vimipadid = ?', [
+            $newpad->id,
+        ]));
+        $this->assertEqualsCanonicalizing($keys, array_column($items, 'sourcekey'));
+        foreach (array_values($items) as $i => $item) {
+            $this->assertEquals(
+                [array_values($students)[$i]->id],
+                $DB->get_fieldset_select('vimigallery_item_user', 'userid', 'itemid = ?', [$item->id])
+            );
+        }
+
+        // Who takes part in the new course is that course's business.
+        enrol_get_plugin('manual')->add_instance(get_course($newcourseid));
+        foreach ($students as $name => $student) {
+            $gen->enrol_user($student->id, $newcourseid, 'student');
+            $groupid = groups_get_group_by_name($newcourseid, 'Group ' . $name);
+            $this->assertTrue(groups_add_member($groupid, $student->id));
+        }
+        $cm = get_coursemodule_from_instance('vimigallery', $gallery->id);
+        $seen = function (\stdClass $user) use ($newcourseid, $cm): array {
+            $this->setUser($user);
+            $page = new output\gallery(get_fast_modinfo($newcourseid)->get_cm($cm->id));
+            return array_column($page->get_items(), 'authorname');
+        };
+        $this->assertSame(['Group A'], $seen($students['A']));
+        $this->assertSame(['Group B'], $seen($students['B']));
+
+        $this->delete_activity(get_course($newpad->course), (int) get_coursemodule_from_instance('vimipad', $newpad->id)->id);
+        $this->assertSame([], $seen(get_admin()));
+    }
+
+    /**
+     * Deletes an activity the way the running Moodle version wants it.
+     *
+     * @param \stdClass $course The course.
+     * @param int $cmid The course module.
+     */
+    private function delete_activity(\stdClass $course, int $cmid): void {
+        if (method_exists(\core_courseformat\local\cmactions::class, 'delete')) {
+            // Since Moodle 5.2.
+            \core_courseformat\formatactions::cm($course)->delete($cmid);
+        } else {
+            course_delete_module($cmid);
+        }
     }
 }

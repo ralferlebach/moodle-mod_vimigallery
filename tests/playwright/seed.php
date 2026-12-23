@@ -44,6 +44,10 @@ require_once($CFG->dirroot . '/course/modlib.php');
 require_once($CFG->dirroot . '/user/lib.php');
 require_once($CFG->libdir . '/enrollib.php');
 
+// Some of what happens below asks who is acting, for example a gallery that takes
+// copies of the maps this person may see.
+\core\session\manager::set_user(get_admin());
+
 /**
  * Create or fetch a user with a known password, enrolled into a course.
  *
@@ -269,11 +273,33 @@ $working = add_moduleinfo((object) [
     'enablecompare' => 1,
     'completioncommentsmin' => 0,
 ], $course);
+// The same as copies, taken by somebody who sees every group.
+$stored = add_moduleinfo((object) [
+    'modulename' => 'vimigallery',
+    'module' => $module->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'Class at a glance',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'displaymode' => 'page',
+    'showtabs' => 1,
+    'showauthors' => 1,
+    'sourcetype' => 'vimipad',
+    'vimipadsource' => (int) $pad->coursemodule,
+    'freshness' => 'snapshot',
+    'sourcemode' => 'working',
+    'allowcomments' => 0,
+    'enablecompare' => 1,
+    'completioncommentsmin' => 0,
+], $course);
 
 echo "export VIMIGALLERY_BASE_URL='{$CFG->wwwroot}'\n";
 echo "export VIMIGALLERY_PATH='{$path}'\n";
 echo "export VIMIGALLERY_DISPLAY_PATH='{$displaypath}'\n";
 echo "export VIMIGALLERY_WORKING_CMID='{$working->coursemodule}'\n";
+echo "export VIMIGALLERY_STORED_CMID='{$stored->coursemodule}'\n";
 echo "export VIMIGALLERY_PAD_CMID='{$pad->coursemodule}'\n";
 echo "export VIMIGALLERY_WORKSPACE_A='{$workspaces['A']}'\n";
 echo "export VIMIGALLERY_WORKSPACE_B='{$workspaces['B']}'\n";

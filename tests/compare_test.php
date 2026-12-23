@@ -25,6 +25,7 @@ use mod_vimigallery\output\compare;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\output\compare
+ * @covers     \mod_vimigallery\output\renderer
  */
 final class compare_test extends \advanced_testcase {
     /**
@@ -138,5 +139,22 @@ final class compare_test extends \advanced_testcase {
         $compare = new compare($cminfo, $id1, '');
         $this->assertNull($compare->get_right());
         $this->assertNull($compare->similarity());
+    }
+
+    /**
+     * Names in the menus are text, whatever an uploaded file gives as its author.
+     */
+    public function test_names_are_escaped(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$cminfo, $id1, $id2] = $this->make();
+        $DB->set_field('vimigallery_item', 'authorname', '</select><script>alert(1)</script>', ['id' => $id1]);
+        $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
+        foreach ([[$id1, $id2], ['', '']] as [$left, $right]) {
+            $html = $PAGE->get_renderer('mod_vimigallery')->render(new compare($cminfo, $left, $right));
+            $this->assertStringNotContainsString('<script>alert(1)', $html);
+            $this->assertStringContainsString('&lt;/select&gt;', $html);
+        }
     }
 }

@@ -126,6 +126,7 @@ if ($gallery->sourcetype !== 'upload' && $gallery->freshness !== 'live') {
     );
 }
 
+$page = new \mod_vimigallery\output\gallery(get_fast_modinfo($course)->get_cm($cm->id));
 $items = array_values($DB->get_records('vimigallery_item', ['galleryid' => $gallery->id], 'sortorder ASC, id ASC'));
 
 if (empty($items)) {
@@ -160,9 +161,12 @@ foreach ($items as $pos => $item) {
         $vis = vimigallery_action_button($pageurl, 'show', (int) $item->id, $OUTPUT->pix_icon('t/show', get_string('show')));
     }
 
+    // Ordering works on every item. Whose map it is, is told only to those who
+    // may open it.
+    $author = $page->may_open($item) ? (string) $item->authorname : '';
     $label = html_writer::tag(
         'span',
-        s($item->authorname !== '' ? $item->authorname : $item->profile),
+        s($author !== '' ? $author : $item->profile),
         ['class' => 'vimigallery-arrange-label']
     );
     $meta = html_writer::tag('span', s($item->profile), ['class' => 'text-muted small ml-2']);

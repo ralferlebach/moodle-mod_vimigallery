@@ -25,6 +25,10 @@ on:
         description: 'Optional: a different tag, branch or commit. Empty = the ref selected above.'
         required: false
         default: ''
+      rehearsal:
+        description: 'Ask for the same checks as a release does. Publishes nothing.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,14 +81,20 @@ jobs:
       # Another green check, or a skipped one, does not count.
       - name: Refuse to publish a commit that is not fully qualified
         id: guard
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') || inputs.rehearsal }}
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.ref.outputs.resolved }}
+          REHEARSAL: ${{ inputs.rehearsal && !startsWith(github.ref, 'refs/tags/') }}
         run: |
-          test "$COMMIT" = "$GITHUB_SHA"
+          options=()
+          if [ "$REHEARSAL" = true ]; then
+            options=(--rehearsal)
+          else
+            test "$COMMIT" = "$GITHUB_SHA"
+          fi
           python3 plugin/.github/scripts/release_guard.py "$GITHUB_REPOSITORY" "$COMMIT" \
-            plugin/.github/release-requirements.json --output "$GITHUB_OUTPUT"
+            plugin/.github/release-requirements.json "${options[@]}" --output "$GITHUB_OUTPUT"
 
       # A release is installed with the mod_vimipad commit it was qualified with. A
       # trial run without a tag takes the current main branch and proves nothing.
