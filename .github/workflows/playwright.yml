@@ -36,29 +36,19 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
     steps:
+      - name: Check out plugin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Waits a few minutes for a branch that is still behind, then says what to do.
       - name: Resolve the mod_vimipad ref to a commit
         id: resolve
         env:
           REF: ${{ env.VIMIPAD_REF }}
         run: |
-          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
-            sha="$REF"
-          else
-            # An annotated tag lists its commit under the name with ^{}.
-            sha=$(git ls-remote "https://github.com/$VIMIPAD_REPO.git" \
-              "refs/tags/$REF^{}" "refs/tags/$REF" "refs/heads/$REF" \
-              | sort -k2,2r | awk '/\^\{\}$/ {print $1; found=1; exit} {last=$1} END {if (!found) print last}')
-          fi
-          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::'$REF' is neither a tag, a branch nor a commit of $VIMIPAD_REPO."
-            exit 1
-          fi
-          if [ "$REF" = main ]; then
-            echo "::warning::No mod_vimipad release is named (VIMIPAD_RELEASE_REF), so its branch main was taken. A release of this plugin needs a tagged one."
-          fi
-          echo "Qualified against mod_vimipad $REF -> $sha" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "$REF $sha" > vimipad-core.txt
+          set -o pipefail
+          python3 .github/scripts/core_ready.py --repo "$VIMIPAD_REPO" --ref "$REF" | tee vimipad-core.txt
 
       - name: Record the commit for the release check
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

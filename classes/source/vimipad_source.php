@@ -170,6 +170,65 @@ class vimipad_source implements single_item_source {
     }
 
     /**
+     * Which of these maps are still there although this person may not see them.
+     *
+     * A submission counts as still there as long as its map has one: whether a newer
+     * one has replaced it can only be said to those who may see it.
+     *
+     * @param string[] $keys Item ids that this person does not get.
+     * @param int $userid The person.
+     * @return string[] Those of them that the activity still has.
+     */
+    public function withheld(array $keys, int $userid): array {
+        global $DB;
+
+        $cm = get_coursemodule_from_id('vimipad', $this->cmid, 0, false, IGNORE_MISSING);
+        $working = $this->mode === self::MODE_WORKING;
+        $prefix = $working ? self::WORKING_KEY : 'vp';
+        $ids = [];
+        foreach ($keys as $key) {
+            if (preg_match('/^' . $prefix . '(\d+)$/', $key, $match)) {
+                $ids[$key] = (int) $match[1];
+            }
+        }
+        if (!$cm || $ids === []) {
+            return [];
+        }
+
+        $context = \context_module::instance($cm->id);
+        $cangrade = has_capability('mod/vimipad:grade', $context, $userid);
+        if ($this->mode === self::MODE_REFERENCE) {
+            $open = $cangrade && $this->visible_cm($userid) !== null;
+            $there = (string) $DB->get_field('vimipad', 'referencemapjson', ['id' => $cm->instance]) !== '';
+            return $there && !$open ? array_keys($ids) : [];
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal(array_values($ids), SQL_PARAMS_NAMED, 'id');
+        $params['vimipadid'] = $cm->instance;
+        if ($working) {
+            $there = $DB->get_fieldset_select('vimipad_workspace', 'id', "id $insql AND vimipadid = :vimipadid", $params);
+            return array_values(array_diff(
+                array_keys(array_intersect($ids, $there)),
+                $this->viewable_working_keys($userid)
+            ));
+        }
+
+        $sql = "SELECT s.id
+                  FROM {vimipad_snapshot} s
+                  JOIN {vimipad_workspace} w ON w.id = s.workspaceid
+                 WHERE s.id $insql AND w.vimipadid = :vimipadid AND w.submittedsnapshotid IS NOT NULL";
+        $there = $DB->get_fieldset_sql($sql, $params);
+        if ($this->visible_cm($userid) !== null) {
+            $clause = $this->visibility_clause($cm, $context, $userid, $cangrade);
+            $there = $clause === null ? [] : array_diff(
+                $there,
+                $DB->get_fieldset_sql("$sql AND $clause->sql", $params + $clause->params)
+            );
+        }
+        return array_keys(array_intersect($ids, $there));
+    }
+
+    /**
      * Whether a stored origin key belongs to a working map.
      *
      * @param string|null $key The origin key.

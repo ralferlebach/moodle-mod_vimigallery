@@ -1,9 +1,20 @@
 {
   "confirmed": false,
   "floors": {
-    "php-lines": 64.2,
-    "php-branches": 83.3,
-    "js-lines": 98.2,
-    "js-branches": 83.1
-  }
+    "php-lines": 84,
+    "php-critical-lines": 93,
+    "php-branches": 89,
+    "php-critical-branches": 93,
+    "amd-lines": 97,
+    "amd-branches": 81
+  },
+  "critical": [
+    "^classes/source/",
+    "^classes/external/",
+    "^classes/local/",
+    "^classes/output/gallery\\.php$",
+    "^classes/privacy/",
+    "^lib\\.php$",
+    "^backup/"
+  ]
 }

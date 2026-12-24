@@ -218,11 +218,14 @@ function vimigallery_update_instance($data, $mform = null) {
     vimigallery_prepare_source_fields($data);
     $data->id = $data->instance;
     $data->timemodified = time();
+    $origin = 'id, sourcetype, sourcecmid, sourcefieldid, sourcemode';
+    $before = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
     $DB->update_record('vimigallery', $data);
+    $after = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
 
     $context = context_module::instance($data->coursemodule);
     vimigallery_save_source_files($data, $context);
-    vimigallery_rebuild_items($data->id, $context);
+    vimigallery_rebuild_items($data->id, $context, $before != $after);
 
     return true;
 }
@@ -275,66 +278,94 @@ function vimigallery_save_source_files($data, context_module $context) {
 }
 
 /**
- * Rebuild the gallery items from the stored source files.
+ * Bring the stored items of a gallery up to date with its source.
  *
- * Each JSON file becomes one frozen item. Files that do not parse into a map are
- * skipped. Ordering follows the file name for a stable, predictable sequence.
+ * An item is known by its origin, not by its content: two maps can legitimately be
+ * byte-identical (empty maps, a shared template, identical answers). An item whose
+ * origin is still there keeps its place, its visibility and its comments. New maps
+ * are added at the end. Items are removed, with their comments, when their origin is
+ * gone.
+ *
+ * What the source does not show to the person who refreshes stays as it is.
  *
  * @param int $galleryid The gallery instance id.
- * @param context_module $context The module context.
- * @return void
+ * @param context_module $context The gallery context.
+ * @param bool $newsource Whether the gallery has been pointed at another source, so that
+ *     nothing it holds can be carried over.
+ * @return int The number of items left alone because this person may not see their origin.
  */
-function vimigallery_rebuild_items($galleryid, context_module $context) {
-    global $DB;
+function vimigallery_rebuild_items($galleryid, context_module $context, bool $newsource = false): int {
+    global $DB, $USER;
 
     $gallery = $DB->get_record('vimigallery', ['id' => $galleryid], '*', MUST_EXIST);
-
-    // Remember which content each existing comment belonged to, so comments can
-    // survive a rebuild when the same map is still present.
-    $oldcomments = $DB->get_records_sql(
-        "SELECT c.id, i.sourcekey, i.contenthash
-           FROM {vimigallery_comment} c
-           JOIN {vimigallery_item} i ON i.id = c.itemid
-          WHERE c.galleryid = :galleryid",
-        ['galleryid' => $galleryid]
-    );
-
     $entries = vimigallery_collect_entries($gallery, $context);
 
-    // Everything above only reads. The destructive swap happens in one
-    // transaction, so a failure while replacing the items rolls back to the
-    // previous, working gallery instead of leaving it emptied.
-    $transaction = $DB->start_delegated_transaction();
-    $olditemids = $DB->get_fieldset_select('vimigallery_item', 'id', 'galleryid = ?', [$galleryid]);
-    if (!empty($olditemids)) {
-        [$insql, $inparams] = $DB->get_in_or_equal($olditemids);
-        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $inparams);
-    }
-    $DB->delete_records('vimigallery_item', ['galleryid' => $galleryid]);
-    $sortorder = 0;
-    foreach ($entries as $entry) {
-        $itemid = $DB->insert_record('vimigallery_item', (object) [
-            'galleryid' => $galleryid,
-            'sortorder' => $sortorder++,
-            'visible' => 1,
-            'sourcetype' => $entry['sourcetype'],
-            'profile' => $entry['profile'],
-            'mapjson' => $entry['mapjson'],
-            'authorname' => $entry['authorname'],
-            'contenthash' => sha1($entry['mapjson']),
-            'sourceuserid' => $entry['sourceuserid'] ?? null,
-            'sourcekey' => $entry['sourcekey'] ?? null,
-            'timecreated' => time(),
-        ]);
-        foreach ($entry['contributors'] ?? [] as $contributor) {
-            $DB->insert_record('vimigallery_item_user', (object) [
-                'itemid' => $itemid,
-                'userid' => (int) $contributor,
-            ]);
+    $known = [];
+    $gone = [];
+    foreach ($DB->get_records('vimigallery_item', ['galleryid' => $galleryid], 'sortorder, id', 'id, sourcekey') as $item) {
+        $key = (string) $item->sourcekey;
+        if ($newsource || $key === '' || isset($known[$key])) {
+            $gone[] = $item->id;
+        } else {
+            $known[$key] = $item->id;
         }
     }
-    vimigallery_relink_comments($galleryid, $oldcomments);
-    $transaction->allow_commit();
+    $missing = array_map('strval', array_diff(array_keys($known), array_column($entries, 'sourcekey')));
+    $source = $gallery->freshness === 'live' ? null : vimigallery_make_source($gallery);
+    $kept = $source === null || $missing === [] ? [] : $source->withheld($missing, (int) $USER->id);
+    foreach (array_diff($missing, $kept) as $key) {
+        $gone[] = $known[$key];
+        unset($known[$key]);
+    }
+
+    // Everything above only reads. All changes happen in one transaction, so a failure
+    // leaves the previous, working gallery.
+    $transaction = $DB->start_delegated_transaction();
+    try {
+        if ($gone !== []) {
+            [$insql, $params] = $DB->get_in_or_equal($gone);
+            $DB->delete_records_select('vimigallery_comment', "itemid $insql", $params);
+            $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $params);
+            $DB->delete_records_select('vimigallery_item', "id $insql", $params);
+        }
+        $place = 0;
+        foreach ($known as $itemid) {
+            $DB->set_field('vimigallery_item', 'sortorder', $place++, ['id' => $itemid]);
+        }
+        foreach ($entries as $entry) {
+            $record = (object) [
+                'sourcetype' => $entry['sourcetype'],
+                'profile' => $entry['profile'],
+                'mapjson' => $entry['mapjson'],
+                'authorname' => $entry['authorname'],
+                'contenthash' => sha1($entry['mapjson']),
+                'sourceuserid' => $entry['sourceuserid'] ?? null,
+            ];
+            $itemid = $known[$entry['sourcekey']] ?? null;
+            if ($itemid !== null) {
+                $record->id = $itemid;
+                $DB->update_record('vimigallery_item', $record);
+                $DB->delete_records('vimigallery_item_user', ['itemid' => $itemid]);
+            } else {
+                $record->galleryid = $galleryid;
+                $record->sortorder = $place++;
+                $record->visible = 1;
+                $record->sourcekey = $entry['sourcekey'];
+                $record->timecreated = time();
+                $itemid = $DB->insert_record('vimigallery_item', $record);
+            }
+            foreach ($entry['contributors'] ?? [] as $contributor) {
+                $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $itemid, 'userid' => (int) $contributor]);
+            }
+        }
+        $transaction->allow_commit();
+    } catch (\Throwable $e) {
+        if ($transaction->is_disposed()) {
+            throw $e;
+        }
+        $transaction->rollback($e);
+    }
+    return count($kept);
 }
 
 /**
@@ -419,42 +450,6 @@ function vimigallery_upload_entries(context_module $context) {
     }
 
     return $entries;
-}
-
-/**
- * Re-attach or drop comments after a rebuild, matching on item content hash.
- *
- * @param int $galleryid The gallery instance id.
- * @param array $oldcomments Records of id => (id, contenthash) captured before rebuild.
- * @return void
- */
-function vimigallery_relink_comments($galleryid, array $oldcomments) {
-    global $DB;
-    if (empty($oldcomments)) {
-        return;
-    }
-
-    // Match on the origin identity, not on the content. Two maps can legitimately
-    // be byte-identical - empty maps, a shared template, identical answers - and
-    // a hash cannot tell them apart, so hash matching could move a comment onto
-    // someone else's map. The content hash remains only as an integrity marker.
-    $newitems = $DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey');
-    $keytoid = [];
-    foreach ($newitems as $item) {
-        if (!empty($item->sourcekey) && !isset($keytoid[$item->sourcekey])) {
-            $keytoid[$item->sourcekey] = $item->id;
-        }
-    }
-
-    foreach ($oldcomments as $comment) {
-        $key = $comment->sourcekey ?? null;
-        if (!empty($key) && isset($keytoid[$key])) {
-            $DB->set_field('vimigallery_comment', 'itemid', $keytoid[$key], ['id' => $comment->id]);
-        } else {
-            // The map this comment belonged to is no longer in the gallery.
-            $DB->delete_records('vimigallery_comment', ['id' => $comment->id]);
-        }
-    }
 }
 
 /**

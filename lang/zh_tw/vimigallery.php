@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = '對圖作出貢獻�
 $string['profile'] = '設定檔';
 $string['qtypesource'] = '測驗';
 $string['qtypesource_help'] = '選擇本課程中的「測驗」活動。其 ViMi Pad 題目的參考答案將成為此畫廊中的圖。參考答案僅對可評閱該測驗的使用者即時顯示。';
+$string['refreshkept'] = '部分圖未被更新，因為您在原始活動中無權查看這些內容。數量：{$a}';
 $string['refreshsnapshot'] = '從來源重新整理';
 $string['showauthors'] = '顯示作者姓名';
 $string['showauthors_help'] = '啟用後，與每張圖一起儲存的作者姓名會顯示在其上方。';

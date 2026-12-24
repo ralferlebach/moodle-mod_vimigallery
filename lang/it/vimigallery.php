@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'Uno studente che ha 
 $string['profile'] = 'Profilo';
 $string['qtypesource'] = 'Quiz';
 $string['qtypesource_help'] = 'Scegli un’attività Quiz in questo corso. Le soluzioni modello delle sue domande ViMi Pad diventano le mappe di questa galleria. Le soluzioni modello sono mostrate live solo agli utenti che possono valutare il quiz.';
+$string['refreshkept'] = 'Alcune mappe non sono state aggiornate perché non è consentito visualizzarle nell’attività originale. Numero: {$a}';
 $string['refreshsnapshot'] = 'Aggiorna dalla sorgente';
 $string['showauthors'] = 'Mostra i nomi degli autori';
 $string['showauthors_help'] = 'Quando è attivo, il nome dell’autore memorizzato con ogni mappa viene mostrato sopra di essa.';

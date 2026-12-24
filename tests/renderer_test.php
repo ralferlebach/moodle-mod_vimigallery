@@ -113,7 +113,7 @@ final class renderer_test extends \advanced_testcase {
      */
     public function test_comparison(): void {
         global $PAGE;
-        [$course, $cm, $ids] = $this->prepare();
+        [$course, $cm, $ids] = $this->prepare(['showauthors' => 1]);
         $learner = $this->getDataGenerator()->create_and_enrol($course, 'student');
         $this->setUser($learner);
         $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cm->id]);

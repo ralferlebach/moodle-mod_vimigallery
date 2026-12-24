@@ -51,4 +51,17 @@ interface source_interface {
      * @return \stdClass[] The visible maps, in display order.
      */
     public function get_items(?int $userid = null): array;
+
+    /**
+     * Which of these maps are still there although this person may not see them.
+     *
+     * A stored gallery is brought up to date by whoever presses the button. What the
+     * source holds back from that person is neither gone nor known to have changed, so
+     * the gallery has to keep its copy.
+     *
+     * @param string[] $keys Item ids that {@see get_items()} does not return for this person.
+     * @param int $userid The person.
+     * @return string[] Those of them that the source still has.
+     */
+    public function withheld(array $keys, int $userid): array;
 }

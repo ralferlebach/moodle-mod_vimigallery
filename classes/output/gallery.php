@@ -71,7 +71,32 @@ class gallery implements renderable {
      */
     public function get_items(): array {
         $source = $this->live_source();
-        return $source !== null ? $source->get_items() : $this->stored_items('*');
+        $items = $source !== null ? $source->get_items() : $this->stored_items('*');
+        return array_map([$this, 'presentable'], $items);
+    }
+
+    /**
+     * An item as this gallery shows it: without its author if names are switched off.
+     *
+     * Every way to an item ends here, so no page or web service has to remember the
+     * setting. An uploaded map may name its author in the file as well.
+     *
+     * @param \stdClass $item The item.
+     * @return \stdClass The item.
+     */
+    private function presentable(\stdClass $item): \stdClass {
+        if ($this->show_authors()) {
+            return $item;
+        }
+        $item->authorname = '';
+        if (str_contains((string) ($item->mapjson ?? ''), '"author"')) {
+            $map = json_decode($item->mapjson);
+            if ($map instanceof \stdClass && isset($map->author)) {
+                unset($map->author);
+                $item->mapjson = json_encode($map);
+            }
+        }
+        return $item;
     }
 
     /**
@@ -85,7 +110,8 @@ class gallery implements renderable {
 
         $source = $this->live_source();
         if ($source !== null) {
-            return $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
+            $items = $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
+            return array_map([$this, 'presentable'], $items);
         }
         $items = $this->stored_items('id, galleryid, sortorder, profile, authorname, sourcekey');
         foreach ($items as $index => $item) {
@@ -93,7 +119,7 @@ class gallery implements renderable {
                 ? (string) $DB->get_field('vimigallery_item', 'mapjson', ['id' => $item->id])
                 : '';
         }
-        return $items;
+        return array_map([$this, 'presentable'], $items);
     }
 
     /**
@@ -149,6 +175,17 @@ class gallery implements renderable {
      * @return \stdClass|null The item, or null if this viewer cannot see it.
      */
     public function get_item(string $itemid): ?\stdClass {
+        $item = $this->find_item($itemid);
+        return $item === null ? null : $this->presentable($item);
+    }
+
+    /**
+     * One visible item by its id, with everything known about it.
+     *
+     * @param string $itemid The item id.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    private function find_item(string $itemid): ?\stdClass {
         global $DB;
 
         $source = $this->live_source();

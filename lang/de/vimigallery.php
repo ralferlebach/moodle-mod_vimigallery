@@ -84,6 +84,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'Eine lernende Person
 $string['profile'] = 'Profil';
 $string['qtypesource'] = 'Test';
 $string['qtypesource_help'] = 'Wählen Sie eine Test-Aktivität in diesem Kurs. Die Musterlösungen ihrer ViMi-Pad-Fragen werden zu den Maps dieser Galerie. Musterlösungen werden live nur Personen gezeigt, die den Test bewerten dürfen.';
+$string['refreshkept'] = 'Einige Karten wurden nicht aktualisiert, weil Sie sie in der ursprünglichen Aktivität nicht sehen dürfen. Anzahl: {$a}';
 $string['refreshsnapshot'] = 'Aus Quelle aktualisieren';
 $string['showauthors'] = 'Autorennamen anzeigen';
 $string['showauthors_help'] = 'Wenn aktiviert, wird der zu jeder Map gespeicherte Autorenname darüber angezeigt.';

@@ -66,6 +66,22 @@ class datafield_source implements source_interface {
     }
 
     /**
+     * Which of these maps are still there although this person may not see them.
+     *
+     * An administrator sees everything the source can show.
+     *
+     * @param string[] $keys Item ids that this person does not get.
+     * @param int $userid The person.
+     * @return string[] Those of them that the source still has.
+     */
+    public function withheld(array $keys, int $userid): array {
+        $admin = (int) get_admin()->id;
+        return $keys === [] || $userid === $admin
+            ? []
+            : array_values(array_intersect($keys, array_column($this->get_items($admin), 'id')));
+    }
+
+    /**
      * Resolve the source database module and field, applying every access check.
      *
      * Returns null whenever the source cannot or must not be read: the peer

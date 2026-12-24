@@ -32,6 +32,22 @@ permissions:
   contents: read
 
 jobs:
+  # One commit for every job, and one that is new enough for this plugin.
+  core:
+    name: "Resolve mod_vimipad"
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Waits a few minutes for a branch that is still behind, then says what to do.
+      - name: Resolve the mod_vimipad ref to a commit
+        id: resolve
+        run: python3 .github/scripts/core_ready.py --repo "$VIMIPAD_REPO" --ref "$VIMIPAD_REF"
+
   js-unit:
     name: "JavaScript unit tests"
     runs-on: ubuntu-24.04
@@ -107,6 +123,7 @@ jobs:
   # 1b. JS / AMD / Structure Lint (ESLint + AMD build + reproducibility gate).
   lint-js:
     name: "JS / AMD / Structure Lint"
+    needs: core
     runs-on: ubuntu-24.04
     services:
       mariadb:
@@ -129,7 +146,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ${{ env.VIMIPAD_REPO }}
-          ref: ${{ env.VIMIPAD_REF }}
+          ref: ${{ needs.core.outputs.sha }}
           path: deps/moodle-mod_vimipad
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
@@ -215,7 +232,7 @@ jobs:
   phpunit:
     name: "PHPUnit (${{ matrix.moodle }} / PHP ${{ matrix.php }} / ${{ matrix.db.engine }})"
     runs-on: ubuntu-24.04
-    needs: [lint-php]
+    needs: [core, lint-php]
     strategy:
       fail-fast: false
       matrix:
@@ -260,7 +277,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ${{ env.VIMIPAD_REPO }}
-          ref: ${{ env.VIMIPAD_REF }}
+          ref: ${{ needs.core.outputs.sha }}
           path: deps/moodle-mod_vimipad
 
       # The gallery works without them, but the tests of these two sources need
@@ -347,7 +364,7 @@ jobs:
   behat:
     name: "Behat (${{ matrix.moodle }} / PHP ${{ matrix.php }} / Chrome)"
     runs-on: ubuntu-24.04
-    needs: [lint-php, lint-js]
+    needs: [core, lint-php, lint-js]
     strategy:
       fail-fast: false
       matrix:
@@ -378,7 +395,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ${{ env.VIMIPAD_REPO }}
-          ref: ${{ env.VIMIPAD_REF }}
+          ref: ${{ needs.core.outputs.sha }}
           path: deps/moodle-mod_vimipad
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2

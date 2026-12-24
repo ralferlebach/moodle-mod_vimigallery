@@ -248,10 +248,9 @@ class renderer extends plugin_renderer_base {
         $options = ['' => get_string('choosemap', 'mod_vimigallery')];
         $index = 1;
         foreach ($items as $item) {
-            $label = ($item->authorname !== '')
+            $options[(string) $item->id] = $item->authorname !== ''
                 ? s($item->authorname)
                 : get_string('mapn', 'mod_vimigallery', $index);
-            $options[(string) $item->id] = $label;
             $index++;
         }
         $leftid = $compare->get_left() ? (string) $compare->get_left()->id : '';
@@ -290,7 +289,7 @@ class renderer extends plugin_renderer_base {
         );
 
         // Two read-only panes.
-        [$formconfigs, $grid] = $this->render_compare_panes($compare, $rootid);
+        [$formconfigs, $grid] = $this->render_compare_panes($compare, $rootid, $options);
 
         $configscript = html_writer::tag(
             'script',
@@ -341,9 +340,10 @@ class renderer extends plugin_renderer_base {
      *
      * @param compare $compare The comparison renderable.
      * @param string $rootid The comparison root element id.
+     * @param string[] $labels The escaped names of the maps, keyed by item id.
      * @return array [form configs keyed by profile, the grid HTML]
      */
-    protected function render_compare_panes($compare, string $rootid): array {
+    protected function render_compare_panes($compare, string $rootid, array $labels): array {
         $formconfigs = [];
         $panes = '';
         foreach (['left' => $compare->get_left(), 'right' => $compare->get_right()] as $side => $item) {
@@ -354,7 +354,7 @@ class renderer extends plugin_renderer_base {
             $containerid = $rootid . '_' . $side . '_editor';
             $header = html_writer::tag(
                 'h5',
-                ($item->authorname !== '' ? s($item->authorname) : get_string('map', 'mod_vimigallery')),
+                $labels[(string) $item->id] ?? get_string('map', 'mod_vimigallery'),
                 ['class' => 'h6']
             );
             $hidden = html_writer::empty_tag('input', ['type' => 'hidden', 'id' => $inputid, 'value' => (string) $item->mapjson]);

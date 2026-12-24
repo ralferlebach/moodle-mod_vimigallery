@@ -30,6 +30,8 @@ use restore_dbops;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \backup_vimigallery_activity_structure_step
  * @covers     \restore_vimigallery_activity_structure_step
+ * @covers     \backup_vimigallery_activity_task
+ * @covers     \restore_vimigallery_activity_task
  */
 final class backup_restore_test extends \advanced_testcase {
     /**
@@ -94,9 +96,10 @@ final class backup_restore_test extends \advanced_testcase {
      * Back up a course with user data and restore it as a new course.
      *
      * @param \stdClass $course The course.
+     * @param string $without An activity to leave out, as name and course module id: data_12.
      * @return int The new course id.
      */
-    private function roundtrip(\stdClass $course): int {
+    private function roundtrip(\stdClass $course, string $without = ''): int {
         global $CFG, $USER;
         require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
         require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
@@ -113,6 +116,11 @@ final class backup_restore_test extends \advanced_testcase {
         );
         $bc->get_plan()->get_setting('users')->set_status(backup_setting::NOT_LOCKED);
         $bc->get_plan()->get_setting('users')->set_value(true);
+        if ($without !== '') {
+            $setting = $bc->get_plan()->get_setting($without . '_included');
+            $setting->set_status(backup_setting::NOT_LOCKED);
+            $setting->set_value(false);
+        }
         $backupid = $bc->get_backupid();
         $bc->execute_plan();
         $bc->destroy();
@@ -175,7 +183,7 @@ final class backup_restore_test extends \advanced_testcase {
         }
         $gen->create_module('vimigallery', [
             'course' => $course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $pad->cmid,
-            'sourcemode' => 'working', 'freshness' => 'static',
+            'sourcemode' => 'working', 'freshness' => 'static', 'showauthors' => 1,
         ]);
 
         $newcourseid = $this->roundtrip($course);
@@ -213,6 +221,46 @@ final class backup_restore_test extends \advanced_testcase {
 
         $this->delete_activity(get_course($newpad->course), (int) get_coursemodule_from_instance('vimipad', $newpad->id)->id);
         $this->assertSame([], $seen(get_admin()));
+    }
+
+    /**
+     * A gallery whose source did not travel becomes one without a source. It must not
+     * read whatever activity has the old number in the new place.
+     */
+    public function test_source_left_behind(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $data = $gen->create_module('data', ['course' => $course->id]);
+        $fieldid = $DB->insert_record('data_fields', (object) [
+            'dataid' => $data->id, 'type' => 'vimipad', 'name' => 'Map', 'description' => '',
+        ]);
+        $gen->create_module('vimigallery', [
+            'course' => $course->id, 'sourcetype' => 'datafield', 'datafieldsource' => $data->cmid . ':' . $fieldid,
+        ]);
+        $read = fn(int $courseid): array => (array) $DB->get_record(
+            'vimigallery',
+            ['course' => $courseid],
+            'sourcetype, sourcecmid, sourcefieldid',
+            MUST_EXIST
+        );
+
+        $newcourseid = $this->roundtrip($course);
+        $copy = $DB->get_record('data', ['course' => $newcourseid], '*', MUST_EXIST);
+        $this->assertEquals([
+            'sourcetype' => 'datafield',
+            'sourcecmid' => get_coursemodule_from_instance('data', $copy->id)->id,
+            'sourcefieldid' => $DB->get_field('data_fields', 'id', ['dataid' => $copy->id]),
+        ], $read($newcourseid));
+
+        $nothing = ['sourcetype' => 'upload', 'sourcecmid' => 0, 'sourcefieldid' => 0];
+        $this->assertEquals($nothing, $read($this->roundtrip($course, 'data_' . $data->cmid)));
+
+        // The activity is there, the field is not.
+        $DB->delete_records('data_fields', ['id' => $fieldid]);
+        $this->assertEquals($nothing, $read($this->roundtrip($course)));
     }
 
     /**

@@ -128,6 +128,23 @@ final class compare_test extends \advanced_testcase {
     }
 
     /**
+     * Which map is left and which is right makes no difference, even if only one of
+     * them has relations.
+     */
+    public function test_similarity_has_no_direction(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$cminfo, $id1, $id2] = $this->make('Animal');
+        $map = json_decode($this->map('Animal'), true);
+        $map['relations'] = [];
+        $DB->set_field('vimigallery_item', 'mapjson', json_encode($map), ['id' => $id2]);
+        $there = (new compare($cminfo, $id1, $id2))->similarity();
+        $back = (new compare($cminfo, $id2, $id1))->similarity();
+        $this->assertEqualsWithDelta(0.4, $there, 0.0001);
+        $this->assertSame($there, $back);
+    }
+
+    /**
      * With only one side chosen, no similarity is produced.
      *
      * @return void
@@ -149,6 +166,7 @@ final class compare_test extends \advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
         [$cminfo, $id1, $id2] = $this->make();
+        $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $cminfo->instance]);
         $DB->set_field('vimigallery_item', 'authorname', '</select><script>alert(1)</script>', ['id' => $id1]);
         $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
         foreach ([[$id1, $id2], ['', '']] as [$left, $right]) {
@@ -156,5 +174,38 @@ final class compare_test extends \advanced_testcase {
             $this->assertStringNotContainsString('<script>alert(1)', $html);
             $this->assertStringContainsString('&lt;/select&gt;', $html);
         }
+    }
+
+    /**
+     * With author names switched off, neither the menus nor the maps nor the web
+     * service give a name away.
+     */
+    public function test_names_stay_hidden(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$cminfo, $id1, $id2] = $this->make();
+        $map = json_decode($this->map('Animal'));
+        $map->author = 'Ann Author';
+        foreach ([$id1, $id2] as $id) {
+            $DB->update_record('vimigallery_item', (object) [
+                'id' => $id, 'authorname' => 'Ann Author', 'mapjson' => json_encode($map),
+            ]);
+        }
+        $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
+        $render = fn(): string => $PAGE->get_renderer('mod_vimigallery')->render(new compare($cminfo, $id1, $id2));
+
+        $html = $render();
+        $this->assertStringNotContainsString('Ann Author', $html);
+        foreach ([1, 2] as $number) {
+            // In both menus and above its map.
+            $this->assertSame(3, substr_count($html, '>' . get_string('mapn', 'mod_vimigallery', $number) . '<'));
+        }
+        $answer = external\get_item::execute((int) $cminfo->id, $id1);
+        $this->assertStringNotContainsString('Ann Author', json_encode($answer));
+        $this->assertStringContainsString('Animal', json_encode($answer));
+
+        $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $cminfo->instance]);
+        $this->assertSame(6, substr_count($render(), '>Ann Author<'));
     }
 }

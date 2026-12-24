@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = '맵에 기여한 학
 $string['profile'] = '프로필';
 $string['qtypesource'] = '퀴즈';
 $string['qtypesource_help'] = '이 강좌의 「퀴즈」 활동을 선택하세요. 그 ViMi Pad 문제의 모범 답안이 이 갤러리의 맵이 됩니다. 모범 답안은 퀴즈를 채점할 수 있는 사용자에게만 실시간으로 표시됩니다.';
+$string['refreshkept'] = '일부 맵은 원래 활동에서 볼 수 있는 권한이 없기 때문에 업데이트되지 않았습니다. 개수: {$a}';
 $string['refreshsnapshot'] = '원본에서 새로 고침';
 $string['showauthors'] = '작성자 이름 표시';
 $string['showauthors_help'] = '활성화하면 각 맵과 함께 저장된 작성자 이름이 그 위에 표시됩니다.';

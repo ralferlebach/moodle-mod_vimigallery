@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'Een deelnemer die aa
 $string['profile'] = 'Profiel';
 $string['qtypesource'] = 'Toets';
 $string['qtypesource_help'] = 'Kies een Toets-activiteit in deze cursus. De modeloplossingen van de ViMi Pad-vragen worden de kaarten in deze galerij. Modeloplossingen worden alleen live getoond aan gebruikers die de toets mogen beoordelen.';
+$string['refreshkept'] = 'Sommige kaarten zijn niet bijgewerkt, omdat u ze in de oorspronkelijke activiteit niet mag zien. Aantal: {$a}';
 $string['refreshsnapshot'] = 'Vernieuwen vanaf bron';
 $string['showauthors'] = 'Auteursnamen tonen';
 $string['showauthors_help'] = 'Indien ingeschakeld wordt de bij elke kaart opgeslagen auteursnaam erboven getoond.';

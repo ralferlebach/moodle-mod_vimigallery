@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'マップに貢献�
 $string['profile'] = 'プロファイル';
 $string['qtypesource'] = '小テスト';
 $string['qtypesource_help'] = 'このコースの「小テスト」活動を選択します。その ViMi Pad 問題の模範解答がこのギャラリーのマップになります。模範解答は、小テストを採点できるユーザーにのみライブで表示されます。';
+$string['refreshkept'] = '一部のマップは、元のアクティビティで閲覧権限がないため、更新されていません。件数：{$a}';
 $string['refreshsnapshot'] = 'ソースから更新';
 $string['showauthors'] = '作成者名を表示';
 $string['showauthors_help'] = '有効にすると、各マップとともに保存された作成者名がその上に表示されます。';

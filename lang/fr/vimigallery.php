@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'Un apprenant ayant c
 $string['profile'] = 'Profil';
 $string['qtypesource'] = 'Test';
 $string['qtypesource_help'] = 'Choisissez une activité Test de ce cours. Les solutions modèles de ses questions ViMi Pad deviennent les cartes de cette galerie. Les solutions modèles ne sont affichées en direct qu’aux utilisateurs autorisés à évaluer le test.';
+$string['refreshkept'] = 'Certaines cartes n’ont pas été mises à jour, car vous n’êtes pas autorisé à les voir dans l’activité d’origine. Nombre : {$a}';
 $string['refreshsnapshot'] = 'Actualiser depuis la source';
 $string['showauthors'] = 'Afficher les noms des auteurs';
 $string['showauthors_help'] = 'Lorsque cette option est activée, le nom de l’auteur enregistré avec chaque carte est affiché au-dessus d’elle.';

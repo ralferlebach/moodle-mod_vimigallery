@@ -62,7 +62,10 @@ if ($action !== '') {
             curation::set_visible($gallery->id, $itemid, true);
             break;
         case 'refresh':
-            vimigallery_rebuild_items($gallery->id, $context);
+            $kept = vimigallery_rebuild_items($gallery->id, $context);
+            if ($kept > 0) {
+                redirect($pageurl, get_string('refreshkept', 'mod_vimigallery', $kept));
+            }
             break;
     }
     redirect($pageurl);

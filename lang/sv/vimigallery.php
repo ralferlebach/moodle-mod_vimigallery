@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'En deltagare som bid
 $string['profile'] = 'Profil';
 $string['qtypesource'] = 'Quiz';
 $string['qtypesource_help'] = 'Välj en Quiz-aktivitet i denna kurs. Modellösningarna till dess ViMi Pad-frågor blir kartorna i detta galleri. Modellösningar visas endast live för användare som får bedöma quizet.';
+$string['refreshkept'] = 'Vissa kartor har inte uppdaterats eftersom du inte har behörighet att se dem i den ursprungliga aktiviteten. Antal: {$a}';
 $string['refreshsnapshot'] = 'Uppdatera från källa';
 $string['showauthors'] = 'Visa författarnamn';
 $string['showauthors_help'] = 'När detta är aktiverat visas författarnamnet som sparats med varje karta ovanför den.';

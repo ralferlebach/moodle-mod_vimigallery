@@ -2,11 +2,32 @@
 
 
 
+## 1.1.0-dev, build 2026122400
+
+### Changed
+- A refresh keeps the order of the maps and the hidden ones. New maps are added at
+  the end.
+- The similarity of two maps does not depend on which one is on the left.
+
+### Fixed
+- A refresh by somebody who may not see every map of the source removed the other
+  maps from the gallery, with their comments. They now stay as they are, and a
+  message says how many. A gallery pointed at another source starts afresh. (#8)
+- The comparison page showed the names of the authors even if the gallery does not
+  show them, which is the default. Without names the maps are now numbered, and
+  names inside uploaded files are not sent to the browser either.
+- If a refresh fails half way, the gallery stays as it was.
+
+### Build and tests
+- The pipelines wait up to ten minutes for a branch of mod_vimipad that is behind,
+  and then say which build is missing. Every job of a run uses the same commit.
+- Coverage has separate figures for pages and for the code that decides about access
+  and stored data. Pages count among the branches.
+
 ## 1.1.0-dev, build 2026122301
 
 ### Security
-- The name of an author was put into the menus of the comparison page without
-  escaping. An uploaded map file could name a script as its author.
+- Output on the comparison page. Details will follow in a security advisory.
 - Stored copies of current maps (static and snapshot galleries) were shown to
   everybody who could open the gallery. They now follow the rules of the ViMi Pad
   activity at every view, as live galleries do, for the page, a single map, the

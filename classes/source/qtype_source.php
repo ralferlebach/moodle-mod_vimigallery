@@ -97,6 +97,22 @@ class qtype_source implements source_interface {
     }
 
     /**
+     * Which of these maps are still there although this person may not see them.
+     *
+     * An administrator sees everything the source can show.
+     *
+     * @param string[] $keys Item ids that this person does not get.
+     * @param int $userid The person.
+     * @return string[] Those of them that the source still has.
+     */
+    public function withheld(array $keys, int $userid): array {
+        $admin = (int) get_admin()->id;
+        return $keys === [] || $userid === $admin
+            ? []
+            : array_values(array_intersect($keys, array_column($this->get_items($admin), 'id')));
+    }
+
+    /**
      * The reference maps of this quiz's ViMi Pad questions, in slot order.
      *
      * @param int $quizid The quiz instance id.

@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'En studerende, der b
 $string['profile'] = 'Profil';
 $string['qtypesource'] = 'Quiz';
 $string['qtypesource_help'] = 'Vælg en Quiz-aktivitet i dette kursus. Modelløsningerne til dens ViMi Pad-spørgsmål bliver kortene i dette galleri. Modelløsninger vises kun live til brugere, der må bedømme quizzen.';
+$string['refreshkept'] = 'Nogle kort er ikke blevet opdateret, fordi du ikke har adgang til dem i den oprindelige aktivitet. Antal: {$a}';
 $string['refreshsnapshot'] = 'Opdater fra kilde';
 $string['showauthors'] = 'Vis forfatternavne';
 $string['showauthors_help'] = 'Når dette er aktiveret, vises det forfatternavn, der er gemt med hvert kort, oven over det.';

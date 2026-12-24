@@ -468,7 +468,7 @@ final class working_state_test extends \advanced_testcase {
         $this->setAdminUser();
         $gallery = $this->getDataGenerator()->create_module('vimigallery', [
             'course' => $this->course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $this->pad->cmid,
-            'sourcemode' => 'submissions', 'freshness' => 'static', 'allowcomments' => 1,
+            'sourcemode' => 'submissions', 'freshness' => 'static', 'allowcomments' => 1, 'showauthors' => 1,
         ]);
         $this->assertSame(['Group A'], $this->opened($gallery, $loner));
     }

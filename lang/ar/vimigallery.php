@@ -87,6 +87,7 @@ $string['privacy:metadata:vimigallery_item_user:userid'] = 'متعلم أسهم 
 $string['profile'] = 'الملف التعريفي';
 $string['qtypesource'] = 'اختبار';
 $string['qtypesource_help'] = 'اختر نشاط «اختبار» في هذه المادة. تصبح الحلول النموذجية لأسئلة ViMi Pad فيه خرائط هذا المعرض. تُعرَض الحلول النموذجية مباشرةً فقط للمستخدمين الذين يمكنهم تقدير الاختبار.';
+$string['refreshkept'] = 'لم يتم تحديث بعض الخرائط لأنك غير مخول برؤيتها في النشاط الأصلي. العدد: {$a}';
 $string['refreshsnapshot'] = 'تحديث من المصدر';
 $string['showauthors'] = 'إظهار أسماء المؤلفين';
 $string['showauthors_help'] = 'عند التفعيل، يُعرَض اسم المؤلف المحفوظ مع كل خريطة أعلاها.';

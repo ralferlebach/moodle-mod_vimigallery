@@ -101,6 +101,9 @@ class compare implements renderable {
      * when either side is missing or the maps cannot be scored (for example when
      * the reference scorer is unavailable or a map is not snapshot-shaped).
      *
+     * A score only looks for what its reference contains. Neither map is the model
+     * for the other here, so both directions are asked and the lower one counts.
+     *
      * @return float|null The similarity fraction, or null.
      */
     public function similarity(): ?float {
@@ -110,11 +113,14 @@ class compare implements renderable {
         if (!class_exists('\\mod_vimipad\\api\\score')) {
             return null;
         }
-        return \mod_vimipad\api\score::fraction(
-            (string) $this->right->mapjson,
-            (string) $this->left->mapjson,
+        $score = fn(\stdClass $response, \stdClass $reference): ?float => \mod_vimipad\api\score::fraction(
+            (string) $response->mapjson,
+            (string) $reference->mapjson,
             'reference',
             \mod_vimipad\api\score::MATCH_TOKEN
         );
+        $there = $score($this->right, $this->left);
+        $back = $score($this->left, $this->right);
+        return $there === null || $back === null ? null : min($there, $back);
     }
 }
