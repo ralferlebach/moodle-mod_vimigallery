@@ -103,8 +103,8 @@ jobs:
       - name: Probe the release check
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
 
-      # Missing or foreign reports and files left out are errors; the floors only warn
-      # until the maintainer confirms them in .github/coverage.json.
+      # Missing or foreign reports, files left out, and figures below the floors in
+      # .github/coverage.json are errors.
       - name: Check the JavaScript coverage
         env:
           BASE: HEAD^1

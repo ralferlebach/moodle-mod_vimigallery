@@ -48,7 +48,7 @@ foreach (['formslib', 'questionlib', 'gradelib', 'completionlib', 'adminlib', 'u
 }
 $files = [
     '/course/lib.php', '/course/moodleform_mod.php', '/group/lib.php',
-    '/mod/vimipad/lib.php', '/mod/data/lib.php', '/mod/data/locallib.php',
+    '/mod/vimipad/lib.php', '/mod/data/lib.php', '/mod/data/locallib.php', '/mod/quiz/locallib.php',
     '/question/engine/lib.php', '/question/type/questionbase.php', '/question/type/questiontypebase.php',
     '/question/type/rendererbase.php', '/question/type/edit_question_form.php',
     '/backup/util/includes/backup_includes.php', '/backup/util/includes/restore_includes.php',

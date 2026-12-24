@@ -53,13 +53,19 @@ interface source_interface {
     public function get_items(?int $userid = null): array;
 
     /**
-     * Which of these maps are still there although this person may not see them.
+     * Which of these maps the source still has although it did not list them.
      *
-     * A stored gallery is brought up to date by whoever presses the button. What the
-     * source holds back from that person is neither gone nor known to have changed, so
-     * the gallery has to keep its copy.
+     * The list says what one person gets to see now, and never more than
+     * {@see MAX_ITEMS}. A map can be missing from it because the person may not see
+     * it, because newer ones have pushed it out, or because the source cannot be read
+     * at the moment. None of this means that it is gone, so the gallery keeps its copy
+     * with everything that belongs to it.
      *
-     * @param string[] $keys Item ids that {@see get_items()} does not return for this person.
+     * A map is gone only if its origin is: the entry, attempt, question or workspace
+     * was deleted or no longer belongs to this source, or, for a submission, a newer
+     * one that this person may see has taken its place.
+     *
+     * @param string[] $keys Item ids that {@see get_items()} did not return for this person.
      * @param int $userid The person.
      * @return string[] Those of them that the source still has.
      */

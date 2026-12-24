@@ -15,7 +15,6 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 namespace mod_vimigallery;
-namespace mod_vimigallery;
 
 use mod_vimigallery\local\comment_service;
 use mod_vimigallery\local\curation;
@@ -34,6 +33,8 @@ require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \vimigallery_rebuild_items
+ * @covers     \vimigallery_write_items
+ * @covers     \vimigallery_exclusively
  * @covers     \vimigallery_update_instance
  * @covers     \mod_vimigallery\source\vimipad_source
  * @covers     \mod_vimigallery\source\qtype_source
@@ -269,12 +270,17 @@ final class refresh_test extends \advanced_testcase {
         $this->assertEquals($before['Group A']['comments'], $after['Group A']['comments']);
         $this->assertSame($mode === 'working', str_contains($after['Group A']['item']->mapjson, 'Changed'));
 
-        // Only what this person may not see counts as held back.
+        // A map is still there whether or not this person sees it.
         $source = new vimipad_source((int) $this->pad->cmid, $mode);
         $keys = array_column(array_column($after, 'item'), 'sourcekey');
-        $own = $after['Group A']['item']->sourcekey;
-        $this->assertEqualsCanonicalizing(array_diff($keys, [$own]), $source->withheld($keys, (int) $assistant->id));
-        $this->assertSame([], $source->withheld($keys, (int) get_admin()->id));
+        $foreign = ['vpw1', 'vp1', 'df1'];
+        $this->assertEqualsCanonicalizing($keys, $source->withheld([...$keys, ...$foreign], (int) $assistant->id));
+        // Only a submission that a newer one has replaced is gone for those who see the newer one.
+        $current = $mode === 'working' ? $keys : array_intersect(
+            $keys,
+            array_map(fn($id) => 'vp' . $id, $DB->get_fieldset_select('vimipad_workspace', 'submittedsnapshotid', '1 = 1'))
+        );
+        $this->assertEqualsCanonicalizing($current, $source->withheld([...$keys, ...$foreign], (int) get_admin()->id));
 
         // What is really gone goes, whoever refreshes.
         $DB->delete_records('vimipad_snapshot', ['workspaceid' => $this->maps['C']->id]);
@@ -454,7 +460,141 @@ final class refresh_test extends \advanced_testcase {
         $this->add_group('D');
 
         $real = $DB;
-        $DB = new class ($real) {
+        $DB = $this->failing_database($real);
+        try {
+            vimigallery_rebuild_items($gallery->id, \context_module::instance($gallery->cmid));
+            $this->fail('The refresh must not report success.');
+        } catch (\dml_write_exception $e) {
+            $this->assertFalse($real->is_transaction_started());
+        } finally {
+            $DB = $real;
+        }
+        $this->assertEquals($before, $this->stored($gallery));
+    }
+
+    /**
+     * If the maps of another source cannot be stored, the settings do not change either.
+     */
+    public function test_a_failure_does_not_change_the_source(): void {
+        global $DB;
+        $this->preventResetByRollback();
+        $this->prepare();
+        $gallery = $this->gallery(['sourcetype' => 'vimipad', 'vimipadsource' => $this->pad->cmid, 'sourcemode' => 'working']);
+        $settings = $DB->get_record('vimigallery', ['id' => $gallery->id]);
+        $before = $this->stored($gallery);
+        $change = (object) ((array) $settings + [
+            'instance' => $gallery->id, 'coursemodule' => $gallery->cmid, 'vimipadsource' => $this->pad->cmid,
+        ]);
+        $change->name = 'Changed';
+        $change->sourcemode = 'submissions';
+
+        $real = $DB;
+        $DB = $this->failing_database($real);
+        try {
+            vimigallery_update_instance(clone $change);
+            $this->fail('The change must not report success.');
+        } catch (\dml_write_exception $e) {
+            $this->assertFalse($real->is_transaction_started());
+        } finally {
+            $DB = $real;
+        }
+        $this->assertEquals($settings, $DB->get_record('vimigallery', ['id' => $gallery->id]));
+        $this->assertEquals($before, $this->stored($gallery));
+
+        $this->assertTrue(vimigallery_update_instance($change));
+        $this->assertSame('Changed', $DB->get_field('vimigallery', 'name', ['id' => $gallery->id]));
+        $this->assertCount(3, $this->stored($gallery));
+    }
+
+    /**
+     * Twenty random days in the life of a gallery each, always the same ones.
+     *
+     * @return array[]
+     */
+    public static function random_provider(): array {
+        return array_combine(
+            array_map(fn($seed) => "seed $seed", range(1, 8)),
+            array_map(fn($seed) => [$seed], range(1, 8))
+        );
+    }
+
+    /**
+     * Whatever happens in whatever order, a refresh keeps its promises: a map leaves the
+     * gallery only if the activity no longer has it, nothing appears twice, what the
+     * teacher arranged stays, and nobody changes a map that is closed to them.
+     *
+     * @dataProvider random_provider
+     * @param int $seed Which days.
+     */
+    public function test_promises_hold_in_any_order(int $seed): void {
+        global $DB;
+        $this->prepare();
+        $gallery = $this->gallery(['sourcetype' => 'vimipad', 'vimipadsource' => $this->pad->cmid, 'sourcemode' => 'working']);
+        $assistant = $this->assistant();
+        // What the gallery has to hold: the label, whether it is shown, and the comments.
+        $expected = [
+            'C' => ['First of C', '1', 1], 'A' => ['First of A', '1', 1], 'B' => ['First of B', '0', 1],
+        ];
+        $labels = ['A' => 'First of A', 'B' => 'First of B', 'C' => 'First of C'];
+        $cm = get_coursemodule_from_id('vimigallery', $gallery->cmid);
+        mt_srand($seed);
+        for ($day = 0; $day < 20; $day++) {
+            $stored = $this->stored($gallery);
+            $shown = array_keys($expected);
+            $some = $shown === [] ? null : $shown[mt_rand(0, count($shown) - 1)];
+            $step = mt_rand(0, 6);
+            if ($step === 0 && count($labels) < 8) {
+                $name = chr(ord('A') + count($this->groups));
+                $this->add_group($name);
+                $labels[$name] = 'First of ' . $name;
+            } else if ($step === 1 && count($labels) > 1) {
+                $name = array_rand($labels);
+                $DB->delete_records('vimipad_workspace', ['id' => $this->maps[$name]->id]);
+                unset($labels[$name]);
+            } else if ($step === 2 && $labels !== []) {
+                $name = array_rand($labels);
+                $labels[$name] = "Day $day";
+                $DB->set_field('vimipad_node', 'label', $labels[$name], ['workspaceid' => $this->maps[$name]->id]);
+            } else if ($step === 3 && $some !== null) {
+                shuffle($shown);
+                curation::set_order((int) $gallery->id, array_map(fn($name) => (int) $stored["Group $name"]['item']->id, $shown));
+                $expected = array_replace(array_flip($shown), $expected);
+            } else if ($step === 4 && $some !== null) {
+                $expected[$some][1] = $expected[$some][1] === '1' ? '0' : '1';
+                curation::set_visible((int) $gallery->id, (int) $stored["Group $some"]['item']->id, $expected[$some][1] === '1');
+            } else if ($step === 5 && $some !== null && $expected[$some][1] === '1') {
+                comment_service::post($cm, (int) $stored["Group $some"]['item']->id, 2, "Day $day");
+                $expected[$some][2]++;
+            }
+
+            $everything = (bool) mt_rand(0, 1);
+            $kept = $this->refresh($gallery, $everything ? get_admin() : $assistant);
+            $reached = $everything ? $labels : array_intersect_key($labels, ['A' => 1]);
+            $expected = array_intersect_key($expected, $labels);
+            $this->assertSame(count(array_diff_key($expected, $reached)), $kept);
+            foreach ($reached as $name => $label) {
+                $expected[$name] = [$label, $expected[$name][1] ?? '1', $expected[$name][2] ?? 0];
+            }
+
+            $held = [];
+            foreach ($this->stored($gallery) as $name => $entry) {
+                $held[substr($name, -1)] = [
+                    json_decode($entry['item']->mapjson)->nodes[0]->label, $entry['item']->visible, count($entry['comments']),
+                ];
+            }
+            $this->assertSame($expected, $held, "Seed $seed, day $day, step $step");
+            $this->assertSame(array_sum(array_column($expected, 2)), $DB->count_records('vimigallery_comment'));
+        }
+    }
+
+    /**
+     * A database that does everything except take a new gallery item.
+     *
+     * @param \moodle_database $real The database.
+     * @return object
+     */
+    private function failing_database(\moodle_database $real): object {
+        return new class ($real) {
             /**
              * Constructor.
              *
@@ -480,14 +620,5 @@ final class refresh_test extends \advanced_testcase {
                 return $this->real->$name(...$arguments);
             }
         };
-        try {
-            vimigallery_rebuild_items($gallery->id, \context_module::instance($gallery->cmid));
-            $this->fail('The refresh must not report success.');
-        } catch (\dml_write_exception $e) {
-            $this->assertFalse($real->is_transaction_started());
-        } finally {
-            $DB = $real;
-        }
-        $this->assertEquals($before, $this->stored($gallery));
     }
 }

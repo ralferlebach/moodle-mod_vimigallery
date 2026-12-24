@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use html_writer;
+use moodle_url;
 use plugin_renderer_base;
 
 /**
@@ -84,11 +85,24 @@ class renderer extends plugin_renderer_base {
             (bool) $gallery->can_comment(),
         ]);
 
-        return html_writer::div(
+        return $this->render_limit($gallery->is_limited()) . html_writer::div(
             $configscript . $track . $controls,
             'vimigallery',
             ['id' => $rootid, 'data-vimigallery' => '1']
         );
+    }
+
+    /**
+     * Say so if the page does not show all maps.
+     *
+     * @param bool $limited Whether maps were left out.
+     * @return string The notice, or nothing.
+     */
+    private function render_limit(bool $limited): string {
+        return $limited ? html_writer::div(
+            get_string('itemslimited', 'mod_vimigallery', \mod_vimigallery\source\source_interface::MAX_ITEMS),
+            'vimigallery-limited alert alert-info'
+        ) : '';
     }
 
     /**
@@ -256,7 +270,8 @@ class renderer extends plugin_renderer_base {
         $leftid = $compare->get_left() ? (string) $compare->get_left()->id : '';
         $rightid = $compare->get_right() ? (string) $compare->get_right()->id : '';
 
-        $selectors = $this->render_compare_selectors($compare, $options, $leftid, $rightid);
+        $selectors = $this->render_limit($compare->is_limited())
+            . $this->render_compare_selectors($compare, $options, $leftid, $rightid);
 
         // Nothing selected yet: just the selectors.
         if ($compare->get_left() === null || $compare->get_right() === null) {
@@ -389,5 +404,33 @@ class renderer extends plugin_renderer_base {
         if ($keys) {
             $this->page->requires->strings_for_js($keys, 'mod_vimipad');
         }
+    }
+
+    /**
+     * A small form with one button that changes something about a gallery.
+     *
+     * @param moodle_url $target The page that does it, with the course module id.
+     * @param string $action What to do.
+     * @param int $itemid The map to do it to, or 0 for the whole gallery.
+     * @param string $label The content of the button, as HTML.
+     * @param string $class Further classes of the button.
+     * @return string HTML.
+     */
+    public function action_button(moodle_url $target, string $action, int $itemid, string $label, string $class = ''): string {
+        $hidden = html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $target->param('id')])
+            . html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => $action])
+            . html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+        if ($itemid > 0) {
+            $hidden .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'item', 'value' => $itemid]);
+        }
+        $button = html_writer::tag('button', $label, [
+            'type' => 'submit',
+            'class' => trim('btn btn-link p-0 border-0 align-baseline ' . $class),
+        ]);
+        return html_writer::tag('form', $hidden . $button, [
+            'method' => 'post',
+            'action' => $target->out_omit_querystring(),
+            'class' => 'd-inline',
+        ]);
     }
 }

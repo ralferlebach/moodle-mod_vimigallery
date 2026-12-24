@@ -180,5 +180,27 @@ function xmldb_vimigallery_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026081125, 'vimigallery');
     }
 
+    if ($oldversion < 2026122401) {
+        // Copies of model solutions from a quiz were known by the version of the
+        // question they came from. Every new version looked like another map, and the
+        // comments on the old one were lost. From now on the question is the identity.
+        $rs = $DB->get_recordset_sql(
+            "SELECT i.id, i.sourcekey
+               FROM {vimigallery_item} i
+               JOIN {vimigallery} g ON g.id = i.galleryid
+              WHERE g.sourcetype = 'qtype' AND i.sourcekey LIKE 'qt%'"
+        );
+        foreach ($rs as $item) {
+            $entryid = $DB->get_field('question_versions', 'questionbankentryid', [
+                'questionid' => (int) substr($item->sourcekey, 2),
+            ]);
+            if ($entryid) {
+                $DB->set_field('vimigallery_item', 'sourcekey', 'qe' . $entryid, ['id' => $item->id]);
+            }
+        }
+        $rs->close();
+        upgrade_mod_savepoint(true, 2026122401, 'vimigallery');
+    }
+
     return true;
 }

@@ -2,6 +2,36 @@
 
 
 
+## 1.1.0-dev, build 2026122401
+
+### Security
+- Maps from a database or a quiz follow all the rules of that activity.
+
+### Changed
+- A map leaves a gallery only if its original is gone. That a source lists only its
+  newest maps, or that a person may not see a map, is no reason any more. If there are
+  more maps than a page shows, a message says so. (#14, #8)
+- The model solution of a quiz comes from the version of the question that the quiz uses.
+  It stays the same item, with its comments, when the question gets a new version. An
+  attempt is shown with the question it was made with, whatever has become of the quiz
+  since. (#13)
+
+### Fixed
+- Two refreshes at the same time could store maps twice.
+
+### Build and tests
+- Every coverage figure is at least 90 %, and the pipelines fail below that. This holds
+  for lines and branches, pages, code that decides about access, AMD modules and changed
+  lines.
+- The measurement no longer crashes with Xdebug 3.5: only files of the plugin are
+  measured, not what the tests put in place of the database.
+- A test with random sequences of changes, rights and refreshes checks that a refresh
+  never loses, doubles or exposes a map. (#9)
+- New tests for the pages, for every web service and for every upgrade step.
+- The browser stories run when somebody starts them, no longer at every push. They must
+  have run on the commit before a release.
+- The browser stories log in again at once if Moodle has emptied the password field.
+
 ## 1.1.0-dev, build 2026122400
 
 ### Changed

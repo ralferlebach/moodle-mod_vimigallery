@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use cm_info;
+use mod_vimigallery\source\source_interface;
 use mod_vimigallery\source\vimipad_source;
 use renderable;
 
@@ -33,6 +34,9 @@ class gallery implements renderable {
 
     /** @var \stdClass The gallery instance record. */
     public \stdClass $instance;
+
+    /** @var bool Whether the last reading left out maps because there are too many. */
+    private bool $limited = false;
 
     /** @var array[] For each user id, the working maps they may see, as key => anything. */
     private array $workingkeys = [];
@@ -53,9 +57,9 @@ class gallery implements renderable {
      *
      * Uploads and materialised (static/snapshot) sources come from the stored items.
      *
-     * @return \mod_vimigallery\source\source_interface|null The source, or null for stored items.
+     * @return source_interface|null The source, or null for stored items.
      */
-    private function live_source(): ?\mod_vimigallery\source\source_interface {
+    private function live_source(): ?source_interface {
         global $CFG;
 
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
@@ -71,7 +75,7 @@ class gallery implements renderable {
      */
     public function get_items(): array {
         $source = $this->live_source();
-        $items = $source !== null ? $source->get_items() : $this->stored_items('*');
+        $items = $source !== null ? $source->get_items() : $this->stored_items();
         return array_map([$this, 'presentable'], $items);
     }
 
@@ -106,38 +110,51 @@ class gallery implements renderable {
      * @return \stdClass[] The item records.
      */
     public function get_outline(): array {
-        global $DB;
-
         $source = $this->live_source();
         if ($source !== null) {
             $items = $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
             return array_map([$this, 'presentable'], $items);
         }
-        $items = $this->stored_items('id, galleryid, sortorder, profile, authorname, sourcekey');
-        foreach ($items as $index => $item) {
-            $item->mapjson = $index === 0
-                ? (string) $DB->get_field('vimigallery_item', 'mapjson', ['id' => $item->id])
-                : '';
-        }
-        return array_map([$this, 'presentable'], $items);
+        return array_map([$this, 'presentable'], $this->stored_items(1));
     }
 
     /**
-     * The stored items this viewer may open.
+     * The stored items this viewer may open, in the order of the gallery.
      *
-     * @param string $fields The columns to read.
+     * A page never shows more than {@see source_interface::MAX_ITEMS} maps. Copies are
+     * kept while their originals exist, so over time a gallery can hold more.
+     *
+     * @param int|null $complete How many items need their map, or null for all. The others get an empty mapjson.
      * @return \stdClass[] The item records.
      */
-    private function stored_items(string $fields): array {
+    private function stored_items(?int $complete = null): array {
         global $DB;
 
         $items = $DB->get_records(
             'vimigallery_item',
             ['galleryid' => $this->instance->id, 'visible' => 1],
-            'sortorder ASC',
-            $fields
+            'sortorder ASC, id ASC',
+            'id, galleryid, sortorder, profile, authorname, sourcekey'
         );
-        return array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
+        $items = array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
+        $this->limited = count($items) > source_interface::MAX_ITEMS;
+        $items = array_slice($items, 0, source_interface::MAX_ITEMS);
+
+        $ids = array_column(array_slice($items, 0, $complete), 'id');
+        $maps = $ids === [] ? [] : $DB->get_records_list('vimigallery_item', 'id', $ids, '', 'id, mapjson');
+        foreach ($items as $item) {
+            $item->mapjson = (string) ($maps[$item->id]->mapjson ?? '');
+        }
+        return $items;
+    }
+
+    /**
+     * Whether the last reading left out maps because a page takes only so many.
+     *
+     * @return bool
+     */
+    public function is_limited(): bool {
+        return $this->limited;
     }
 
     /**

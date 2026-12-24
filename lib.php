@@ -208,6 +208,9 @@ function vimigallery_add_instance($data, $mform = null) {
 /**
  * Update an existing gallery instance.
  *
+ * Settings, files and maps change together or not at all. A source that cannot be read
+ * leaves the gallery as it was, not with new settings and old maps.
+ *
  * @param stdClass $data The form data.
  * @param mod_vimigallery_mod_form|null $mform The form.
  * @return bool Always true.
@@ -218,14 +221,16 @@ function vimigallery_update_instance($data, $mform = null) {
     vimigallery_prepare_source_fields($data);
     $data->id = $data->instance;
     $data->timemodified = time();
-    $origin = 'id, sourcetype, sourcecmid, sourcefieldid, sourcemode';
-    $before = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
-    $DB->update_record('vimigallery', $data);
-    $after = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
-
     $context = context_module::instance($data->coursemodule);
-    vimigallery_save_source_files($data, $context);
-    vimigallery_rebuild_items($data->id, $context, $before != $after);
+    vimigallery_exclusively((int) $data->id, static function () use ($DB, $data, $context): void {
+        $origin = 'id, sourcetype, sourcecmid, sourcefieldid, sourcemode';
+        $before = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
+        $DB->update_record('vimigallery', $data);
+        $after = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
+
+        vimigallery_save_source_files($data, $context);
+        vimigallery_write_items((int) $data->id, $context, $before != $after);
+    });
 
     return true;
 }
@@ -278,23 +283,68 @@ function vimigallery_save_source_files($data, context_module $context) {
 }
 
 /**
- * Bring the stored items of a gallery up to date with its source.
+ * Do something to the maps of a gallery that nobody else may do at the same time.
  *
- * An item is known by its origin, not by its content: two maps can legitimately be
- * byte-identical (empty maps, a shared template, identical answers). An item whose
- * origin is still there keeps its place, its visibility and its comments. New maps
- * are added at the end. Items are removed, with their comments, when their origin is
- * gone.
+ * All of it happens or nothing. Whoever comes second waits, and then finds what the
+ * first one has made of the gallery.
  *
- * What the source does not show to the person who refreshes stays as it is.
+ * @param int $galleryid The gallery instance id.
+ * @param callable $work What to do.
+ * @return mixed What the work returns.
+ * @throws moodle_exception If somebody else is still at it after ten seconds.
+ */
+function vimigallery_exclusively(int $galleryid, callable $work): mixed {
+    global $DB;
+
+    $lock = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items')->get_lock((string) $galleryid, 10);
+    if (!$lock) {
+        throw new moodle_exception('locktimeout');
+    }
+    try {
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $result = $work();
+            $transaction->allow_commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if (!$transaction->is_disposed()) {
+                $transaction->rollback($e);
+            }
+            throw $e;
+        }
+    } finally {
+        $lock->release();
+    }
+}
+
+/**
+ * Bring the stored maps of a gallery up to date with their source.
+ *
+ * Maps are recognised by the identity of their origin, never by their content or
+ * position. A map that is known stays the same item: with its comments, its place and
+ * whether it is shown. New maps go to the end. A map leaves the gallery only if the
+ * source says that it is gone; see {@see \mod_vimigallery\source\source_interface::withheld()}.
  *
  * @param int $galleryid The gallery instance id.
  * @param context_module $context The gallery context.
- * @param bool $newsource Whether the gallery has been pointed at another source, so that
- *     nothing it holds can be carried over.
- * @return int The number of items left alone because this person may not see their origin.
+ * @return int How many maps were kept without being updated.
  */
-function vimigallery_rebuild_items($galleryid, context_module $context, bool $newsource = false): int {
+function vimigallery_rebuild_items($galleryid, context_module $context): int {
+    return vimigallery_exclusively(
+        (int) $galleryid,
+        static fn(): int => vimigallery_write_items((int) $galleryid, $context, false)
+    );
+}
+
+/**
+ * The work of {@see vimigallery_rebuild_items()}, inside the lock and transaction.
+ *
+ * @param int $galleryid The gallery instance id.
+ * @param context_module $context The gallery context.
+ * @param bool $newsource Whether the gallery shows something else from now on. Nothing is kept then.
+ * @return int How many maps were kept without being updated.
+ */
+function vimigallery_write_items(int $galleryid, context_module $context, bool $newsource): int {
     global $DB, $USER;
 
     $gallery = $DB->get_record('vimigallery', ['id' => $galleryid], '*', MUST_EXIST);
@@ -318,52 +368,41 @@ function vimigallery_rebuild_items($galleryid, context_module $context, bool $ne
         unset($known[$key]);
     }
 
-    // Everything above only reads. All changes happen in one transaction, so a failure
-    // leaves the previous, working gallery.
-    $transaction = $DB->start_delegated_transaction();
-    try {
-        if ($gone !== []) {
-            [$insql, $params] = $DB->get_in_or_equal($gone);
-            $DB->delete_records_select('vimigallery_comment', "itemid $insql", $params);
-            $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $params);
-            $DB->delete_records_select('vimigallery_item', "id $insql", $params);
+    if ($gone !== []) {
+        [$insql, $params] = $DB->get_in_or_equal($gone);
+        $DB->delete_records_select('vimigallery_comment', "itemid $insql", $params);
+        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $params);
+        $DB->delete_records_select('vimigallery_item', "id $insql", $params);
+    }
+    $place = 0;
+    foreach ($known as $itemid) {
+        $DB->set_field('vimigallery_item', 'sortorder', $place++, ['id' => $itemid]);
+    }
+    foreach ($entries as $entry) {
+        $record = (object) [
+            'sourcetype' => $entry['sourcetype'],
+            'profile' => $entry['profile'],
+            'mapjson' => $entry['mapjson'],
+            'authorname' => $entry['authorname'],
+            'contenthash' => sha1($entry['mapjson']),
+            'sourceuserid' => $entry['sourceuserid'] ?? null,
+        ];
+        $itemid = $known[$entry['sourcekey']] ?? null;
+        if ($itemid !== null) {
+            $record->id = $itemid;
+            $DB->update_record('vimigallery_item', $record);
+            $DB->delete_records('vimigallery_item_user', ['itemid' => $itemid]);
+        } else {
+            $record->galleryid = $galleryid;
+            $record->sortorder = $place++;
+            $record->visible = 1;
+            $record->sourcekey = $entry['sourcekey'];
+            $record->timecreated = time();
+            $itemid = $DB->insert_record('vimigallery_item', $record);
         }
-        $place = 0;
-        foreach ($known as $itemid) {
-            $DB->set_field('vimigallery_item', 'sortorder', $place++, ['id' => $itemid]);
+        foreach ($entry['contributors'] ?? [] as $contributor) {
+            $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $itemid, 'userid' => (int) $contributor]);
         }
-        foreach ($entries as $entry) {
-            $record = (object) [
-                'sourcetype' => $entry['sourcetype'],
-                'profile' => $entry['profile'],
-                'mapjson' => $entry['mapjson'],
-                'authorname' => $entry['authorname'],
-                'contenthash' => sha1($entry['mapjson']),
-                'sourceuserid' => $entry['sourceuserid'] ?? null,
-            ];
-            $itemid = $known[$entry['sourcekey']] ?? null;
-            if ($itemid !== null) {
-                $record->id = $itemid;
-                $DB->update_record('vimigallery_item', $record);
-                $DB->delete_records('vimigallery_item_user', ['itemid' => $itemid]);
-            } else {
-                $record->galleryid = $galleryid;
-                $record->sortorder = $place++;
-                $record->visible = 1;
-                $record->sourcekey = $entry['sourcekey'];
-                $record->timecreated = time();
-                $itemid = $DB->insert_record('vimigallery_item', $record);
-            }
-            foreach ($entry['contributors'] ?? [] as $contributor) {
-                $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $itemid, 'userid' => (int) $contributor]);
-            }
-        }
-        $transaction->allow_commit();
-    } catch (\Throwable $e) {
-        if ($transaction->is_disposed()) {
-            throw $e;
-        }
-        $transaction->rollback($e);
     }
     return count($kept);
 }

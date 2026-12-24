@@ -66,8 +66,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm test -- --coverage --coverageReporters=text --coverageReporters=lcov
 
-      # Missing or foreign reports and files left out are errors; the floors only warn
-      # until the maintainer confirms them in .github/coverage.json.
+      # Missing or foreign reports, files left out, and figures below the floors in
+      # .github/coverage.json are errors.
       - name: Check the JavaScript coverage
         env:
           BASE: origin/main

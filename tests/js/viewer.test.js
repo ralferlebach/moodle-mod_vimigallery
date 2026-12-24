@@ -187,4 +187,34 @@ describe('gallery viewer', () => {
         document.body.innerHTML = '<div id="g"><script id="g_formconfigs">broken</script></div>';
         expect(() => init('g', false, 7, false)).not.toThrow();
     });
+
+    test('an album without arrows, counter, track or a map in every slide still works', async() => {
+        window.M = {};
+        document.body.innerHTML = `<div id="g"><script type="application/json" id="g_formconfigs">null</script>
+            <div class="vimigallery-slide" data-index="0"><input id="v0"><div id="e0" class="vimigallery-editor" data-input="v0"></div></div>
+            <div class="vimigallery-slide" data-index="1" hidden>No map here</div>
+            <div class="vimigallery-slide" data-index="2" hidden><div id="e2" class="vimigallery-editor" data-input="gone"></div></div></div>`;
+        root = document.getElementById('g');
+        init('g', false, 7, true);
+        press('ArrowRight');
+        press('ArrowRight');
+        expect(shown()).toEqual(['2']);
+        expect(mounted()).toEqual(['e0']);
+        const config = mountValue.mock.calls[0][1];
+        expect(config).toMatchObject({value: '', profile: 'conceptmap', formconfig: undefined});
+        expect(config.getString('known')).toBeUndefined();
+        delete window.M;
+        expect(config.getString('known')).toBeUndefined();
+    });
+
+    test('an album without forms, and a comment button without its box or list, do no harm', async() => {
+        page(1);
+        document.getElementById('g_formconfigs').remove();
+        root.querySelector('ul').remove();
+        init('g', false, 7, true);
+        root.querySelector('textarea').value = 'Text';
+        root.querySelector('[data-comment-submit]').click();
+        expect(Ajax.call).not.toHaveBeenCalled();
+        expect(mountValue.mock.calls[0][1].formconfig).toBeUndefined();
+    });
 });

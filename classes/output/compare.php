@@ -42,6 +42,9 @@ class compare implements renderable {
     /** @var \stdClass|null The right-hand item. */
     protected $right;
 
+    /** @var bool Whether the selectors do not offer all maps. */
+    protected bool $limited;
+
     /**
      * Build the comparison from the chosen item ids.
      *
@@ -54,6 +57,7 @@ class compare implements renderable {
         $this->cm = $cm;
         $this->instance = $gallery->instance;
         $this->items = $gallery->get_outline();
+        $this->limited = $gallery->is_limited();
         $this->left = $leftid === '' ? null : $gallery->get_item($leftid);
         $this->right = $rightid === '' ? null : $gallery->get_item($rightid);
     }
@@ -65,6 +69,15 @@ class compare implements renderable {
      */
     public function get_items(): array {
         return $this->items;
+    }
+
+    /**
+     * Whether the selectors do not offer all maps, because there are too many.
+     *
+     * @return bool
+     */
+    public function is_limited(): bool {
+        return $this->limited;
     }
 
     /**

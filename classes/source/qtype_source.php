@@ -25,8 +25,15 @@ namespace mod_vimigallery\source;
  * everyone by choosing a static or snapshot freshness, which materialises the
  * maps at save time.
  *
+ * A model solution belongs to a place in the quiz. It comes from the version of the
+ * question that the quiz uses there, which Moodle decides: a fixed version, or the
+ * latest one that is not a draft. A place filled at random has no solution of its own
+ * and is left out, and so is a question that is missing or of another type.
+ *
  * Submissions mode exposes learners' attempt responses instead of the reference
- * map, subject to the viewer's own quiz permissions and group membership.
+ * map, subject to the viewer's own quiz permissions and group membership. What an
+ * attempt was about is read from the attempt, not from the quiz as it is now, so
+ * later changes to the quiz or its questions do not mix anything up.
  *
  * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach
@@ -39,10 +46,16 @@ class qtype_source implements source_interface {
     /** Learner submissions mode. */
     public const MODE_SUBMISSIONS = 'submissions';
 
+    /** @var string Prefix of the identity of a model solution, followed by its entry in the question bank. */
+    private const REFERENCE_KEY = 'qe';
+
+    /** @var string Prefix of the identity of an answer, followed by attempt and slot. */
+    private const SUBMISSION_KEY = 'qa';
+
     /** @var int The course module id of the source quiz. */
     protected int $cmid;
 
-    /** @var string The source mode (currently only reference). */
+    /** @var string The source mode, one of the MODE_* constants. */
     protected string $mode;
 
     /**
@@ -93,97 +106,106 @@ class qtype_source implements source_interface {
             return [];
         }
 
-        return $this->reference_items($cm->instance);
+        return $this->reference_items((int) $cm->instance, $context);
     }
 
     /**
-     * Which of these maps are still there although this person may not see them.
+     * Which of these maps the source still has although it did not list them.
      *
-     * An administrator sees everything the source can show.
+     * A model solution is there as long as the quiz uses its question, an answer as
+     * long as its attempt.
      *
-     * @param string[] $keys Item ids that this person does not get.
+     * @param string[] $keys Item ids that this person did not get.
      * @param int $userid The person.
      * @return string[] Those of them that the source still has.
      */
     public function withheld(array $keys, int $userid): array {
-        $admin = (int) get_admin()->id;
-        return $keys === [] || $userid === $admin
-            ? []
-            : array_values(array_intersect($keys, array_column($this->get_items($admin), 'id')));
-    }
-
-    /**
-     * The reference maps of this quiz's ViMi Pad questions, in slot order.
-     *
-     * @param int $quizid The quiz instance id.
-     * @return array The gallery items.
-     */
-    protected function reference_items(int $quizid): array {
         global $DB;
 
-        $questionids = $this->quiz_vimipad_questionids($quizid);
-        if (empty($questionids)) {
+        $submissions = $this->mode === self::MODE_SUBMISSIONS;
+        $pattern = $submissions ? '/^' . self::SUBMISSION_KEY . '(\d+)_(\d+)$/' : '/^' . self::REFERENCE_KEY . '(\d+)$/';
+        $ids = [];
+        $slots = [];
+        foreach ($keys as $key) {
+            if (preg_match($pattern, $key, $match)) {
+                $ids[$key] = (int) $match[1];
+                $slots[$key] = (int) ($match[2] ?? 0);
+            }
+        }
+        if (!\core_component::get_plugin_directory('qtype', 'vimipad')) {
+            // Without the question type nobody can tell. It may come back.
+            return array_keys($ids);
+        }
+        $cm = get_coursemodule_from_id('quiz', $this->cmid, 0, false, IGNORE_MISSING);
+        if (!$cm || $ids === []) {
             return [];
         }
 
-        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'q');
-        $references = $DB->get_records_select(
-            'qtype_vimipad_options',
-            "questionid $insql",
-            $params,
-            '',
-            'questionid, referencemap'
-        );
-
-        $items = [];
-        $sortorder = 0;
-        foreach ($questionids as $questionid) {
-            $mapjson = $references[$questionid]->referencemap ?? null;
-            $profile = $this->map_profile($mapjson);
-            if ($profile === null) {
-                continue;
-            }
-
-            $item = new \stdClass();
-            $item->id = 'qt' . $questionid;
-            $item->mapjson = $mapjson;
-            $item->profile = \core_text::substr($profile, 0, 40);
-            $item->authorname = '';
-            $item->sortorder = $sortorder++;
-            $item->visible = 1;
-            // A reference map is the teacher's model answer, never a learner's
-            // work, so it carries no provenance.
-            $item->sourceuserid = null;
-            $items[] = $item;
+        [$insql, $params] = $DB->get_in_or_equal(array_values($ids), SQL_PARAMS_NAMED, 'id');
+        if (!$submissions) {
+            $there = $DB->get_fieldset_sql(
+                "SELECT DISTINCT qr.questionbankentryid
+                   FROM {quiz_slots} qs
+                   JOIN {question_references} qr ON qr.itemid = qs.id AND qr.component = 'mod_quiz'
+                                                    AND qr.questionarea = 'slot'
+                  WHERE qs.quizid = :quizid AND qr.questionbankentryid $insql",
+                $params + ['quizid' => $cm->instance]
+            );
+            return array_keys(array_intersect($ids, $there));
         }
 
-        return $items;
+        $rows = $DB->get_records_sql(
+            "SELECT qa.id, a.id AS attemptid, qa.slot
+               FROM {quiz_attempts} a
+               JOIN {question_attempts} qa ON qa.questionusageid = a.uniqueid
+              WHERE a.quiz = :quizid AND a.preview = 0 AND a.state = 'finished' AND a.id $insql",
+            $params + ['quizid' => $cm->instance]
+        );
+        $there = array_map(static fn(\stdClass $row): string => self::SUBMISSION_KEY . "{$row->attemptid}_{$row->slot}", $rows);
+        return array_values(array_intersect(array_keys($slots), $there));
     }
 
     /**
-     * The profile of a stored map, or null when the value is not a usable map.
+     * The model solutions of this quiz's ViMi Pad questions, in slot order.
      *
-     * @param string|null $mapjson The stored map value.
-     * @return string|null The profile key, or null to skip.
+     * The identity is the question, not its version. So a solution that somebody
+     * improves stays the same item and keeps its comments.
+     *
+     * @param int $quizid The quiz instance id.
+     * @param \context_module $context The quiz context.
+     * @return \stdClass[] The gallery items.
      */
-    protected function map_profile($mapjson): ?string {
-        if ($mapjson === null || trim((string) $mapjson) === '') {
-            return null;
+    protected function reference_items(int $quizid, \context_module $context): array {
+        global $DB;
+
+        $entries = [];
+        foreach (\mod_quiz\question\bank\qbank_helper::get_question_structure($quizid, $context) as $slot) {
+            if ($slot->qtype === 'vimipad') {
+                $entries[(int) $slot->questionid] = self::REFERENCE_KEY . (int) $slot->questionbankentryid;
+            }
         }
-        $decoded = json_decode($mapjson, true);
-        if (!is_array($decoded) || !isset($decoded['nodes'])) {
-            return null;
+        if ($entries === []) {
+            return [];
         }
-        return isset($decoded['profile']) && is_string($decoded['profile'])
-            ? $decoded['profile'] : 'conceptmap';
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($entries));
+        $maps = $DB->get_records_select_menu('qtype_vimipad_options', "questionid $insql", $params, '', 'questionid, referencemap');
+
+        // A model solution is the teacher's work, never a learner's, so it names nobody.
+        return $this->normalise_entries(array_map(
+            static fn(int $questionid, string $key): \stdClass => (object) [
+                'mapjson' => (string) ($maps[$questionid] ?? ''), 'authorname' => '', 'originkey' => $key,
+            ],
+            array_keys($entries),
+            $entries
+        ));
     }
 
     /**
      * The submitted vimipad answers of a quiz, as the viewer may see them.
      *
-     * A learner sees only their own finished attempts; a viewer with report or
-     * grade access sees everyone's, restricted to their own groups under separate
-     * groups.
+     * A learner sees only their own finished attempts, and only while the quiz lets
+     * them look at them; a viewer with report or grade access sees everyone's,
+     * restricted to their own groups under separate groups.
      *
      * @param \stdClass $cm The quiz course module.
      * @param \context_module $context The quiz context.
@@ -193,29 +215,30 @@ class qtype_source implements source_interface {
     protected function submission_items($cm, $context, int $userid): array {
         global $DB;
 
-        $slots = $this->quiz_vimipad_slots($cm->instance);
-        if (empty($slots)) {
-            return [];
-        }
-
         $filter = $this->attempt_filter($cm, $context, $userid);
-        if ($filter === null) {
-            return [];
-        }
 
         // Newest first, bounded: each attempt costs a question-usage load, which
         // cannot be batched, so an unbounded cohort would make this page
         // unusable. The slice is reversed afterwards to restore chronology.
+        // Only attempts with a ViMi Pad question count towards the bound.
         $attempts = $DB->get_records_select(
             'quiz_attempts',
-            implode(' AND ', $filter->where),
+            implode(' AND ', $filter->where) . " AND EXISTS (
+                SELECT 1
+                  FROM {question_attempts} qa
+                  JOIN {question} q ON q.id = qa.questionid
+                 WHERE qa.questionusageid = uniqueid AND q.qtype = 'vimipad')",
             $filter->params,
             'timefinish DESC, id DESC',
-            'id, userid, uniqueid',
+            'id, userid, uniqueid, state, timefinish',
             0,
             self::MAX_ITEMS
         );
+        if (!$filter->all) {
+            $attempts = array_filter($attempts, fn(\stdClass $attempt): bool => $this->may_review($cm, $context, $attempt));
+        }
         $attempts = array_reverse($attempts, true);
+        $slots = $this->vimipad_slots(array_column($attempts, 'uniqueid'));
 
         // Author names in one query rather than one per attempt.
         $usercache = \mod_vimigallery\local\comment_service::author_names(
@@ -229,12 +252,8 @@ class qtype_source implements source_interface {
             } catch (\Exception $e) {
                 continue;
             }
-            foreach (array_keys($slots) as $slot) {
-                $qa = $quba->get_question_attempt($slot);
-                if (!$qa) {
-                    continue;
-                }
-                $mapjson = $qa->get_last_qt_var('answer');
+            foreach ($slots[(int) $attempt->uniqueid] as $slot) {
+                $mapjson = $quba->get_question_attempt($slot)->get_last_qt_var('answer');
                 if ($mapjson === null || trim((string) $mapjson) === '') {
                     continue;
                 }
@@ -246,7 +265,7 @@ class qtype_source implements source_interface {
                     // position: a new attempt arriving between the initial render
                     // and a lazy fetch would otherwise shift every later id onto
                     // a different learner's map.
-                    'originkey' => 'qa' . (int) $attempt->id . '_' . (int) $slot,
+                    'originkey' => self::SUBMISSION_KEY . (int) $attempt->id . '_' . (int) $slot,
                 ];
             }
         }
@@ -259,12 +278,12 @@ class qtype_source implements source_interface {
      *
      * Learners see only their own finished attempts; users who may view reports
      * or grade see everything, unless separate groups restrict them to their own
-     * groups' members. Returns null when the viewer may see nothing at all.
+     * groups' members, as the reports of the quiz do.
      *
      * @param \stdClass $cm The quiz course module.
      * @param \context_module $context The quiz context.
      * @param int $userid The viewer.
-     * @return object|null Object with where and params, or null.
+     * @return object Object with where, params and all (not only their own).
      */
     protected function attempt_filter($cm, $context, int $userid) {
         global $DB;
@@ -272,6 +291,7 @@ class qtype_source implements source_interface {
         $filter = (object) [
             'where' => ['quiz = :quizid', 'state = :state', 'preview = 0'],
             'params' => ['quizid' => $cm->instance, 'state' => 'finished'],
+            'all' => true,
         ];
 
         $canviewall = has_capability('mod/quiz:viewreports', $context, $userid)
@@ -280,6 +300,7 @@ class qtype_source implements source_interface {
         if (!$canviewall) {
             $filter->where[] = 'userid = :owner';
             $filter->params['owner'] = $userid;
+            $filter->all = false;
             return $filter;
         }
 
@@ -289,26 +310,23 @@ class qtype_source implements source_interface {
             return $filter;
         }
 
-        $allowed = $this->group_peer_userids($cm->course, $userid);
-        if (empty($allowed)) {
-            return null;
-        }
+        $allowed = $this->group_peer_userids($cm, $userid);
         [$insql, $inparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'u');
         $filter->where[] = "userid $insql";
         $filter->params += $inparams;
         return $filter;
     }
+
     /**
-     * The user ids sharing at least one group with the viewer.
+     * The members of the groups the viewer may see in this quiz.
      *
-     * @param int $courseid The course id.
+     * @param \stdClass $cm The quiz course module.
      * @param int $userid The viewer.
-     * @return int[] The peer user ids (including the viewer).
+     * @return int[] The user ids, including the viewer.
      */
-    protected function group_peer_userids(int $courseid, int $userid): array {
-        $groups = groups_get_user_groups($courseid, $userid)[0] ?? [];
+    protected function group_peer_userids(\stdClass $cm, int $userid): array {
         $ids = [$userid => $userid];
-        foreach ($groups as $groupid) {
+        foreach (array_keys(groups_get_activity_allowed_groups($cm, $userid)) as $groupid) {
             foreach (groups_get_members($groupid, 'u.id') as $member) {
                 $ids[$member->id] = (int) $member->id;
             }
@@ -317,33 +335,49 @@ class qtype_source implements source_interface {
     }
 
     /**
-     * The vimipad slots of a quiz mapped to their question ids.
+     * Whether the quiz lets a learner look at their own finished attempt now.
      *
-     * @param int $quizid The quiz instance id.
-     * @return array<int,int> Map of slot number => question id.
+     * @param \stdClass $cm The quiz course module.
+     * @param \context_module $context The quiz context.
+     * @param \stdClass $attempt The attempt, with id, userid, state and timefinish.
+     * @return bool
      */
-    protected function quiz_vimipad_slots(int $quizid): array {
+    private function may_review(\stdClass $cm, \context_module $context, \stdClass $attempt): bool {
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
+        $quiz = quiz_update_effective_access($quiz, $attempt->userid);
+        $when = quiz_attempt_state($quiz, $attempt);
+        $options = \mod_quiz\question\display_options::make_from_quiz($quiz, $when);
+        $right = $when === \mod_quiz\question\display_options::IMMEDIATELY_AFTER ? 'mod/quiz:attempt' : 'mod/quiz:reviewmyattempts';
+        return $options->attempt && has_capability($right, $context, $attempt->userid);
+    }
+
+    /**
+     * The slots with a ViMi Pad question of these attempts, as they were attempted.
+     *
+     * @param int[] $usageids The question usages of the attempts.
+     * @return array<int,int[]> The slots for each question usage.
+     */
+    private function vimipad_slots(array $usageids): array {
         global $DB;
-        $sql = "SELECT qs.slot, q.id AS questionid
-                  FROM {quiz_slots} qs
-                  JOIN {question_references} qr
-                        ON qr.itemid = qs.id
-                       AND qr.component = 'mod_quiz'
-                       AND qr.questionarea = 'slot'
-                  JOIN {question_bank_entries} qbe ON qbe.id = qr.questionbankentryid
-                  JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
-                  JOIN {question} q ON q.id = qv.questionid
-                 WHERE qs.quizid = :quizid
-                       AND q.qtype = 'vimipad'
-                       AND qv.version = (
-                            SELECT MAX(v.version)
-                              FROM {question_versions} v
-                             WHERE v.questionbankentryid = qbe.id
-                       )
-              ORDER BY qs.slot ASC";
+
+        if ($usageids === []) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($usageids);
         $slots = [];
-        foreach ($DB->get_records_sql($sql, ['quizid' => $quizid]) as $row) {
-            $slots[(int) $row->slot] = (int) $row->questionid;
+        $rows = $DB->get_records_sql(
+            "SELECT qa.id, qa.questionusageid, qa.slot
+               FROM {question_attempts} qa
+               JOIN {question} q ON q.id = qa.questionid
+              WHERE q.qtype = 'vimipad' AND qa.questionusageid $insql
+           ORDER BY qa.slot",
+            $params
+        );
+        foreach ($rows as $row) {
+            $slots[(int) $row->questionusageid][] = (int) $row->slot;
         }
         return $slots;
     }
@@ -367,7 +401,7 @@ class qtype_source implements source_interface {
             $item = new \stdClass();
             // A stable id derived from the attempt and slot, so a lazy fetch
             // always returns the same submission it was rendered from.
-            $item->id = $entry->originkey ?? ('qs' . $sortorder);
+            $item->id = $entry->originkey;
             $item->mapjson = $entry->mapjson;
             $item->profile = \core_text::substr($profile, 0, 40);
             $item->authorname = \core_text::substr($entry->authorname, 0, 255);
@@ -379,42 +413,5 @@ class qtype_source implements source_interface {
             $items[] = $item;
         }
         return $items;
-    }
-
-    /**
-     * The ids of the ViMi Pad questions used in a quiz, in slot order.
-     *
-     * @param int $quizid The quiz instance id.
-     * @return int[] The question ids of type vimipad.
-     */
-    protected function quiz_vimipad_questionids(int $quizid): array {
-        global $DB;
-
-        // Resolve each quiz slot to its current question version, keeping only
-        // ViMi Pad questions, ordered by slot.
-        $sql = "SELECT qs.slot, q.id AS questionid
-                  FROM {quiz_slots} qs
-                  JOIN {question_references} qr
-                        ON qr.itemid = qs.id
-                       AND qr.component = 'mod_quiz'
-                       AND qr.questionarea = 'slot'
-                  JOIN {question_bank_entries} qbe ON qbe.id = qr.questionbankentryid
-                  JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
-                  JOIN {question} q ON q.id = qv.questionid
-                 WHERE qs.quizid = :quizid
-                       AND q.qtype = 'vimipad'
-                       AND qv.version = (
-                            SELECT MAX(v.version)
-                              FROM {question_versions} v
-                             WHERE v.questionbankentryid = qbe.id
-                       )
-              ORDER BY qs.slot ASC";
-        $rows = $DB->get_records_sql($sql, ['quizid' => $quizid]);
-
-        $ids = [];
-        foreach ($rows as $row) {
-            $ids[] = (int) $row->questionid;
-        }
-        return $ids;
     }
 }

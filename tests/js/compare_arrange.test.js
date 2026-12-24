@@ -63,6 +63,30 @@ describe('comparison', () => {
         expect(box.disabled).toBe(true);
     });
 
+    test('a page without words, forms, a value or the tick box shows its maps all the same', () => {
+        window.M = {str: {}};
+        document.getElementById('c_formconfigs').textContent = 'null';
+        document.getElementById('l').value = '';
+        document.querySelector('[data-compare-couple]').remove();
+        initCompare('c');
+        const config = mountValue.mock.calls[0][1];
+        expect([config.value, config.formconfig, config.getString('known')]).toEqual(['', undefined, undefined]);
+        document.getElementById('c_formconfigs').remove();
+        delete window.M;
+        initCompare('c');
+        expect(mountValue).toHaveBeenCalledTimes(4);
+        expect(config.getString('known')).toBeUndefined();
+    });
+
+    test('scrolling stays free until the box is ticked', () => {
+        initCompare('c');
+        const [left, right] = document.querySelectorAll('[data-compare-side]');
+        document.querySelector('[data-compare-couple]').dispatchEvent(new Event('change'));
+        left.scrollTop = 40;
+        left.dispatchEvent(new Event('scroll'));
+        expect(right.scrollTop).toBe(0);
+    });
+
     test('a missing root, input or configuration does no harm', () => {
         expect(() => initCompare('missing')).not.toThrow();
         document.getElementById('c_formconfigs').textContent = 'broken';

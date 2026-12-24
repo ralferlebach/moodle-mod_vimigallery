@@ -170,14 +170,14 @@ class vimipad_source implements single_item_source {
     }
 
     /**
-     * Which of these maps are still there although this person may not see them.
+     * Which of these maps the source still has although it did not list them.
      *
-     * A submission counts as still there as long as its map has one: whether a newer
-     * one has replaced it can only be said to those who may see it.
+     * A submission that a newer one has replaced is gone only for those who may see
+     * the newer one. For everybody else it stays until such a person refreshes.
      *
-     * @param string[] $keys Item ids that this person does not get.
+     * @param string[] $keys Item ids that this person did not get.
      * @param int $userid The person.
-     * @return string[] Those of them that the activity still has.
+     * @return string[] Those of them that the source still has.
      */
     public function withheld(array $keys, int $userid): array {
         global $DB;
@@ -207,10 +207,7 @@ class vimipad_source implements single_item_source {
         $params['vimipadid'] = $cm->instance;
         if ($working) {
             $there = $DB->get_fieldset_select('vimipad_workspace', 'id', "id $insql AND vimipadid = :vimipadid", $params);
-            return array_values(array_diff(
-                array_keys(array_intersect($ids, $there)),
-                $this->viewable_working_keys($userid)
-            ));
+            return array_keys(array_intersect($ids, $there));
         }
 
         $sql = "SELECT s.id
@@ -220,10 +217,11 @@ class vimipad_source implements single_item_source {
         $there = $DB->get_fieldset_sql($sql, $params);
         if ($this->visible_cm($userid) !== null) {
             $clause = $this->visibility_clause($cm, $context, $userid, $cangrade);
-            $there = $clause === null ? [] : array_diff(
-                $there,
-                $DB->get_fieldset_sql("$sql AND $clause->sql", $params + $clause->params)
+            $replaced = $DB->get_fieldset_sql(
+                "$sql AND w.submittedsnapshotid <> s.id" . ($clause === null ? '' : " AND $clause->sql"),
+                $params + ($clause->params ?? [])
             );
+            $there = array_diff($there, $replaced);
         }
         return array_keys(array_intersect($ids, $there));
     }

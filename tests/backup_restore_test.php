@@ -219,7 +219,8 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertSame(['Group A'], $seen($students['A']));
         $this->assertSame(['Group B'], $seen($students['B']));
 
-        $this->delete_activity(get_course($newpad->course), (int) get_coursemodule_from_instance('vimipad', $newpad->id)->id);
+        $gen->get_plugin_generator('mod_vimigallery')
+            ->delete_activity((int) get_coursemodule_from_instance('vimipad', $newpad->id)->id);
         $this->assertSame([], $seen(get_admin()));
     }
 
@@ -264,17 +265,88 @@ final class backup_restore_test extends \advanced_testcase {
     }
 
     /**
-     * Deletes an activity the way the running Moodle version wants it.
-     *
-     * @param \stdClass $course The course.
-     * @param int $cmid The course module.
+     * A stored gallery of every kind still belongs to its source after a restore. The
+     * next refresh finds each map again instead of taking it for a new one, and the
+     * comments stay.
      */
-    private function delete_activity(\stdClass $course, int $cmid): void {
-        if (method_exists(\core_courseformat\local\cmactions::class, 'delete')) {
-            // Since Moodle 5.2.
-            \core_courseformat\formatactions::cm($course)->delete($cmid);
-        } else {
-            course_delete_module($cmid);
+    public function test_refresh_after_a_restore(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $learner = $gen->create_and_enrol($course, 'student');
+        $map = '{"nodes":[],"relations":[]}';
+
+        // A submission.
+        $pad = $gen->create_module('vimipad', ['course' => $course->id]);
+        $workspace = $gen->get_plugin_generator('mod_vimipad')->create_workspace($pad, (int) $learner->id, []);
+        $snapshot = $DB->insert_record('vimipad_snapshot', (object) [
+            'workspaceid' => $workspace->id, 'revision' => 1, 'snapshotjson' => $map, 'submittedby' => $learner->id,
+            'status' => 1, 'cohortjson' => '', 'timecreated' => 1,
+        ]);
+        $DB->set_field('vimipad_workspace', 'submittedsnapshotid', $snapshot, ['id' => $workspace->id]);
+        // A database entry.
+        $data = $gen->create_module('data', ['course' => $course->id]);
+        $fieldid = $DB->insert_record('data_fields', (object) [
+            'dataid' => $data->id, 'type' => 'vimipad', 'name' => 'Map', 'description' => '',
+        ]);
+        $record = $DB->insert_record('data_records', (object) [
+            'dataid' => $data->id, 'userid' => $learner->id, 'approved' => 1, 'timecreated' => 1, 'timemodified' => 1,
+        ]);
+        $DB->insert_record('data_content', (object) ['fieldid' => $fieldid, 'recordid' => $record, 'content' => $map]);
+        // A question and an answer.
+        $quiz = $gen->create_module('quiz', ['course' => $course->id, 'sumgrades' => 1]);
+        $questions = $gen->get_plugin_generator('core_question');
+        $category = $questions->create_question_category(['contextid' => \context_module::instance($quiz->cmid)->id]);
+        $question = $questions->create_question('vimipad', 'stub', ['category' => $category->id]);
+        $DB->set_field('qtype_vimipad_options', 'referencemap', $map, ['questionid' => $question->id]);
+        quiz_add_quiz_question($question->id, $quiz);
+        $settings = \mod_quiz\quiz_settings::create($quiz->id, (int) $learner->id);
+        $quba = \question_engine::make_questions_usage_by_activity('mod_quiz', $settings->get_context());
+        $quba->set_preferred_behaviour('deferredfeedback');
+        $attempt = quiz_create_attempt($settings, 1, false, time(), false, (int) $learner->id);
+        quiz_start_new_attempt($settings, $quba, $attempt, 1, time());
+        quiz_attempt_save_started($settings, $quba, $attempt);
+        $quba->process_action(1, ['answer' => $map]);
+        $quba->finish_all_questions();
+        \question_engine::save_questions_usage_by_activity($quba);
+        $DB->update_record('quiz_attempts', (object) ['id' => $attempt->id, 'state' => 'finished', 'timefinish' => time()]);
+
+        $sources = [
+            'vp' => ['sourcetype' => 'vimipad', 'vimipadsource' => $pad->cmid, 'sourcemode' => 'submissions'],
+            'df' => ['sourcetype' => 'datafield', 'datafieldsource' => $data->cmid . ':' . $fieldid],
+            'qe' => ['sourcetype' => 'qtype', 'qtypesource' => $quiz->cmid, 'sourcemode' => 'reference'],
+            'qa' => ['sourcetype' => 'qtype', 'qtypesource' => $quiz->cmid, 'sourcemode' => 'submissions'],
+            'qt' => ['sourcetype' => 'qtype', 'qtypesource' => $quiz->cmid, 'sourcemode' => 'reference'],
+        ];
+        foreach ($sources as $kind => $source) {
+            $gallery = $gen->create_module('vimigallery', $source + [
+                'course' => $course->id, 'freshness' => 'static', 'allowcomments' => 1, 'name' => $kind,
+            ]);
+            $item = $DB->get_record('vimigallery_item', ['galleryid' => $gallery->id], '*', MUST_EXIST);
+            $cm = get_coursemodule_from_id('vimigallery', $gallery->cmid);
+            local\comment_service::post($cm, (int) $item->id, (int) $learner->id, "About $kind");
+            if ($kind === 'qt') {
+                // As builds before 2026122401 stored it.
+                $DB->set_field('vimigallery_item', 'sourcekey', 'qt' . $question->id, ['id' => $item->id]);
+            } else {
+                $this->assertStringStartsWith($kind, $item->sourcekey);
+            }
+        }
+
+        $newcourseid = $this->roundtrip($course);
+        foreach (array_keys($sources) as $kind) {
+            $gallery = $DB->get_record('vimigallery', ['course' => $newcourseid, 'name' => $kind], '*', MUST_EXIST);
+            $old = $DB->get_record('vimigallery', ['course' => $course->id, 'name' => $kind], '*', MUST_EXIST);
+            $item = $DB->get_record('vimigallery_item', ['galleryid' => $gallery->id], '*', MUST_EXIST);
+            $this->assertNotSame($DB->get_field('vimigallery_item', 'sourcekey', ['galleryid' => $old->id]), $item->sourcekey);
+            $cmid = get_coursemodule_from_instance('vimigallery', $gallery->id)->id;
+            $this->assertSame(0, vimigallery_rebuild_items($gallery->id, \context_module::instance($cmid)), $kind);
+            $this->assertEquals($item, $DB->get_record('vimigallery_item', ['galleryid' => $gallery->id]), $kind);
+            $this->assertSame("About $kind", $DB->get_field('vimigallery_comment', 'content', ['itemid' => $item->id]));
         }
     }
 }

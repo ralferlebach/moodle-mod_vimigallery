@@ -1,12 +1,17 @@
 {
-  "confirmed": false,
+  "confirmed": true,
   "floors": {
-    "php-lines": 84,
+    "php-lines": 90,
+    "php-pages-lines": 90,
     "php-critical-lines": 93,
-    "php-branches": 89,
+    "php-changed-lines": 90,
+    "php-pages-changed-lines": 90,
+    "php-branches": 90,
+    "php-pages-branches": 90,
     "php-critical-branches": 93,
     "amd-lines": 97,
-    "amd-branches": 81
+    "amd-branches": 90,
+    "amd-changed-lines": 90
   },
   "critical": [
     "^classes/source/",

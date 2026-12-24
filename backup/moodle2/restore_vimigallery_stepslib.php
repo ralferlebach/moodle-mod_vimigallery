@@ -145,7 +145,7 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
 
         $gallery = $DB->get_record('vimigallery', ['id' => $this->task->get_activityid()]);
         if ($gallery) {
-            $this->remap_working_keys((int) $gallery->id);
+            $this->remap_keys((int) $gallery->id);
         }
         if (!$gallery || empty($gallery->sourcecmid) || $gallery->sourcetype === 'upload') {
             return;
@@ -177,28 +177,38 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
     }
 
     /**
-     * Point copies of working states at the restored maps they came from.
+     * Point the stored maps at the restored originals they came from.
      *
-     * The key decides who may look at such a copy, so an id of the old site must
-     * not stay: here it could belong to anybody's map. Without the original the
-     * copy gets a key no map has, and nobody sees it.
+     * An id of the old site must not stay: here it could belong to anybody's map. For a
+     * working state the key even decides who may look at the copy. A copy whose original
+     * was not restored gets a key that no map has. It keeps its comments until the
+     * gallery is refreshed, and a working state is shown to nobody.
      *
      * @param int $galleryid The restored gallery.
      * @return void
      */
-    private function remap_working_keys(int $galleryid): void {
+    private function remap_keys(int $galleryid): void {
         global $DB;
 
-        $items = $DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey');
-        foreach ($items as $item) {
-            if (!\mod_vimigallery\source\vimipad_source::is_working_key($item->sourcekey)) {
+        $origins = [
+            'vpw' => 'vimipad_workspace', 'vp' => 'vimipad_snapshot', 'df' => 'data_record',
+            'qe' => 'question_bank_entry', 'qa' => 'quiz_attempt',
+        ];
+        foreach ($DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey') as $item) {
+            if (!preg_match('/^(vpw|vp|df|qe|qt|qa)(\d+)(_\d+)?$/', (string) $item->sourcekey, $match)) {
                 continue;
             }
-            $oldid = (int) preg_replace('/\D/', '', $item->sourcekey);
-            $newid = (int) $this->get_mappingid('vimipad_workspace', $oldid, 0);
-            $DB->set_field('vimigallery_item', 'sourcekey', preg_replace('/\d+$/', (string) $newid, $item->sourcekey), [
-                'id' => $item->id,
-            ]);
+            $kind = $match[1];
+            $oldid = (int) $match[2];
+            if ($kind === 'qt') {
+                // Backups from before build 2026122401 name the version of the question.
+                $questionid = (int) $this->get_mappingid('question', $oldid, 0);
+                $newid = (int) $DB->get_field('question_versions', 'questionbankentryid', ['questionid' => $questionid]);
+                $kind = 'qe';
+            } else {
+                $newid = (int) $this->get_mappingid($origins[$kind], $oldid, 0);
+            }
+            $DB->set_field('vimigallery_item', 'sourcekey', $kind . $newid . ($match[3] ?? ''), ['id' => $item->id]);
         }
     }
 }

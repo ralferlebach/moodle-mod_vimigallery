@@ -207,6 +207,65 @@ final class source_test extends \advanced_testcase {
     }
 
     /**
+     * What the database keeps from a learner the gallery keeps from them as well: before
+     * it opens and after it closes, as long as entries of their own are missing, and
+     * entries of groups outside its grouping.
+     */
+    public function test_database_rules(): void {
+        global $DB;
+        $this->require_peer('mod/data/field/vimipad/field.class.php', 'datafield_vimipad');
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $data = $gen->create_module('data', ['course' => $course->id]);
+        $dgen = $gen->get_plugin_generator('mod_data');
+        $fieldid = $dgen->create_field((object) ['type' => 'vimipad', 'name' => 'Map', 'dataid' => $data->id], $data)->field->id;
+        $learner = $gen->create_and_enrol($course, 'student');
+        $other = $gen->create_and_enrol($course, 'student');
+        $teacher = $gen->create_and_enrol($course, 'editingteacher');
+        foreach ([$learner, $other, $other] as $owner) {
+            $dgen->create_entry($data, [$fieldid => $this->map()], 0, [], null, $owner->id);
+        }
+        $source = new datafield_source((int) $data->cmid, (int) $fieldid);
+        $seen = fn(\stdClass $user): array => array_column($source->get_items((int) $user->id), 'sourceuserid');
+        $all = [(int) $learner->id, (int) $other->id, (int) $other->id];
+        $set = fn(array $values) => $DB->update_record('data', (object) (['id' => $data->id] + $values));
+        $this->assertSame($all, $seen($learner));
+
+        foreach ([['timeavailablefrom', time() + 3600], ['timeavailableto', time() - 3600]] as [$field, $time]) {
+            $set([$field => $time]);
+            $this->assertSame([], $seen($learner), $field);
+            $this->assertSame($all, $seen($teacher), $field);
+            $set([$field => 0]);
+        }
+
+        // One entry is not enough for two, two are.
+        $set(['requiredentriestoview' => 2]);
+        $this->assertSame([(int) $learner->id], $seen($learner));
+        $this->assertSame($all, $seen($other));
+        $this->assertSame($all, $seen($teacher));
+        $set(['requiredentriestoview' => 0]);
+
+        // Two groups, one of them in the grouping of the database. The learner is in both.
+        $grouping = $gen->create_grouping(['courseid' => $course->id]);
+        $groups = [];
+        foreach (['inside', 'outside'] as $name) {
+            $groups[$name] = $gen->create_group(['courseid' => $course->id]);
+            groups_add_member($groups[$name]->id, $learner->id);
+        }
+        groups_assign_grouping($grouping->id, $groups['inside']->id);
+        [$first, $second, $third] = array_keys($DB->get_records('data_records', ['dataid' => $data->id], 'id'));
+        $DB->set_field('data_records', 'groupid', $groups['inside']->id, ['id' => $first]);
+        $DB->set_field('data_records', 'groupid', $groups['outside']->id, ['id' => $second]);
+        $DB->update_record('course_modules', (object) [
+            'id' => $data->cmid, 'groupmode' => SEPARATEGROUPS, 'groupingid' => $grouping->id,
+        ]);
+        rebuild_course_cache($course->id, true);
+        $this->assertSame(['df' . $first, 'df' . $third], array_column($source->get_items((int) $learner->id), 'id'));
+        $this->assertCount(3, $seen($teacher));
+    }
+
+    /**
      * A wrong or non-ViMi field id yields nothing rather than leaking content.
      *
      * @return void
