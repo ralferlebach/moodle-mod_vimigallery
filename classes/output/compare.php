@@ -42,6 +42,15 @@ class compare implements renderable {
     /** @var \stdClass|null The right-hand item. */
     protected $right;
 
+    /** @var \stdClass[] The model solutions this person may compare the maps with, by id. */
+    protected array $references;
+
+    /** @var array<string,string> The id of the solution that belongs to an answer, by the id of the answer. */
+    protected array $solutions = [];
+
+    /** @var bool Whether the selectors do not offer all maps. */
+    protected bool $limited;
+
     /**
      * Build the comparison from the chosen item ids.
      *
@@ -53,36 +62,69 @@ class compare implements renderable {
         $gallery = new gallery($cm);
         $this->cm = $cm;
         $this->instance = $gallery->instance;
-        $this->items = $gallery->get_items();
-        $this->left = $this->find($leftid);
-        $this->right = $this->find($rightid);
+        $this->items = $gallery->get_outline();
+        $this->limited = $gallery->is_limited();
+        $left = $leftid === '' ? null : $gallery->get_item($leftid);
+        $right = $rightid === '' ? null : $gallery->get_item($rightid);
+        $this->references = array_column(
+            $gallery->get_references(array_filter([...$this->items, $left, $right])),
+            null,
+            'id'
+        );
+        foreach ($this->references as $id => $reference) {
+            $this->solutions += array_fill_keys($reference->answers, (string) $id);
+        }
+        $this->left = $left ?? $this->references[$leftid] ?? null;
+        $this->right = $right ?? $this->references[$rightid] ?? null;
     }
 
     /**
-     * Resolve an item by its id within this gallery.
-     *
-     * @param string $id The requested item id.
-     * @return \stdClass|null The item, or null if not found.
-     */
-    protected function find(string $id) {
-        if ($id === '') {
-            return null;
-        }
-        foreach ($this->items as $item) {
-            if ((string) $item->id === $id) {
-                return $item;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * All items, for building the selector dropdowns.
+     * All items in outline, for building the selector dropdowns.
      *
      * @return array The gallery items.
      */
     public function get_items(): array {
         return $this->items;
+    }
+
+    /**
+     * The model solutions this person may compare the maps with.
+     *
+     * @return \stdClass[] The solutions, by id.
+     */
+    public function get_references(): array {
+        return $this->references;
+    }
+
+    /**
+     * The model solution of the very question that a map answers.
+     *
+     * @param \stdClass $item A map of the gallery.
+     * @return \stdClass|null The solution, or null if there is none or this person may not see it.
+     */
+    public function get_solution(\stdClass $item): ?\stdClass {
+        return $this->references[$this->solutions[(string) $item->id] ?? ''] ?? null;
+    }
+
+    /**
+     * What tells one question from another: its name, and its number where names are the same.
+     *
+     * @param \stdClass $reference A model solution.
+     * @return string HTML.
+     */
+    public function question_name(\stdClass $reference): string {
+        $names = array_count_values(array_column($this->references, 'questionname'));
+        $number = $names[$reference->questionname] > 1 ? ' (' . substr($reference->id, 2) . ')' : '';
+        return format_string($reference->questionname, true, ['context' => \context_module::instance($this->cm->id)]) . $number;
+    }
+
+    /**
+     * Whether the selectors do not offer all maps, because there are too many.
+     *
+     * @return bool
+     */
+    public function is_limited(): bool {
+        return $this->limited;
     }
 
     /**
@@ -119,6 +161,9 @@ class compare implements renderable {
      * when either side is missing or the maps cannot be scored (for example when
      * the reference scorer is unavailable or a map is not snapshot-shaped).
      *
+     * A score only looks for what its reference contains. Neither map is the model
+     * for the other here, so both directions are asked and the lower one counts.
+     *
      * @return float|null The similarity fraction, or null.
      */
     public function similarity(): ?float {
@@ -128,11 +173,14 @@ class compare implements renderable {
         if (!class_exists('\\mod_vimipad\\api\\score')) {
             return null;
         }
-        return \mod_vimipad\api\score::fraction(
-            (string) $this->right->mapjson,
-            (string) $this->left->mapjson,
+        $score = fn(\stdClass $response, \stdClass $reference): ?float => \mod_vimipad\api\score::fraction(
+            (string) $response->mapjson,
+            (string) $reference->mapjson,
             'reference',
             \mod_vimipad\api\score::MATCH_TOKEN
         );
+        $there = $score($this->right, $this->left);
+        $back = $score($this->left, $this->right);
+        return $there === null || $back === null ? null : min($there, $back);
     }
 }

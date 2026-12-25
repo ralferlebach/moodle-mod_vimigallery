@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use html_writer;
+use moodle_url;
 use plugin_renderer_base;
 
 /**
@@ -38,7 +39,7 @@ class renderer extends plugin_renderer_base {
      * @return string HTML.
      */
     protected function render_gallery(gallery $gallery): string {
-        $items = $gallery->get_items();
+        $items = $gallery->get_outline();
         if (empty($items)) {
             return html_writer::div(
                 get_string('nomaps', 'mod_vimigallery'),
@@ -84,11 +85,24 @@ class renderer extends plugin_renderer_base {
             (bool) $gallery->can_comment(),
         ]);
 
-        return html_writer::div(
+        return $this->render_limit($gallery->is_limited()) . html_writer::div(
             $configscript . $track . $controls,
             'vimigallery',
             ['id' => $rootid, 'data-vimigallery' => '1']
         );
+    }
+
+    /**
+     * Say so if the page does not show all maps.
+     *
+     * @param bool $limited Whether maps were left out.
+     * @return string The notice, or nothing.
+     */
+    private function render_limit(bool $limited): string {
+        return $limited ? html_writer::div(
+            get_string('itemslimited', 'mod_vimigallery', \mod_vimigallery\source\source_interface::MAX_ITEMS),
+            'vimigallery-limited alert alert-info'
+        ) : '';
     }
 
     /**
@@ -115,11 +129,13 @@ class renderer extends plugin_renderer_base {
             'value' => $inline ? (string) $item->mapjson : '',
         ]);
 
-        // Dynamic height: grows with the viewport but never below the floor.
+        // A floor, so the page does not jump while the map loads, but no fixed
+        // height: the editor is taller than its canvas and would cover the album's
+        // buttons below it.
         $containerattrs = [
             'id' => $baseid . '_editor',
             'class' => 'vimigallery-editor',
-            'style' => 'min-height:480px;height:60vh;',
+            'style' => 'min-height:480px;',
             'data-input' => $inputid,
             'data-profile' => $item->profile,
         ];
@@ -130,6 +146,16 @@ class renderer extends plugin_renderer_base {
         $slidebody = '';
         if ($gallery->show_authors() && $item->authorname !== '') {
             $slidebody .= html_writer::div(s($item->authorname), 'vimigallery-author font-weight-bold mb-1');
+        }
+        $question = gallery::question_label($item);
+        if ($question !== '') {
+            $slidebody .= html_writer::div($question, 'vimigallery-question text-muted small mb-1');
+        }
+        if ($gallery->shows_working_state()) {
+            $slidebody .= html_writer::div(
+                get_string('workingstate', 'mod_vimigallery'),
+                'vimigallery-workingstate text-muted small mb-1'
+            );
         }
         $slidebody .= $hidden . html_writer::tag('div', '', $containerattrs);
 
@@ -236,19 +262,27 @@ class renderer extends plugin_renderer_base {
         $rootid = 'vimigallerycmp_' . $compare->instance->id;
 
         // Build the two selectors as a plain GET form.
+        // The texts are escaped here: html_writer::select() prints them as they are.
         $options = ['' => get_string('choosemap', 'mod_vimigallery')];
         $index = 1;
         foreach ($items as $item) {
-            $label = ($item->authorname !== '')
-                ? $item->authorname
-                : get_string('mapn', 'mod_vimigallery', $index);
-            $options[(string) $item->id] = $label;
+            $name = $item->authorname !== '' ? s($item->authorname) : get_string('mapn', 'mod_vimigallery', $index);
+            $question = gallery::question_label($item);
+            $solution = $compare->get_solution($item);
+            $options[(string) $item->id] = $name . ($question === '' ? '' : " · $question")
+                . ($solution === null ? '' : ' · ' . $compare->question_name($solution));
             $index++;
+        }
+        foreach ($compare->get_references() as $id => $item) {
+            $options[(string) $id] = get_string('modelsolution', 'mod_vimigallery') . ' · ' . gallery::question_label($item)
+                . ' · ' . $compare->question_name($item);
         }
         $leftid = $compare->get_left() ? (string) $compare->get_left()->id : '';
         $rightid = $compare->get_right() ? (string) $compare->get_right()->id : '';
 
-        $selectors = $this->render_compare_selectors($compare, $options, $leftid, $rightid);
+        $selectors = $this->render_limit($compare->is_limited())
+            . $this->render_compare_selectors($compare, $options, $leftid, $rightid)
+            . $this->render_solution_links($compare, $options);
 
         // Nothing selected yet: just the selectors.
         if ($compare->get_left() === null || $compare->get_right() === null) {
@@ -281,7 +315,7 @@ class renderer extends plugin_renderer_base {
         );
 
         // Two read-only panes.
-        [$formconfigs, $grid] = $this->render_compare_panes($compare, $rootid);
+        [$formconfigs, $grid] = $this->render_compare_panes($compare, $rootid, $options);
 
         $configscript = html_writer::tag(
             'script',
@@ -332,9 +366,10 @@ class renderer extends plugin_renderer_base {
      *
      * @param compare $compare The comparison renderable.
      * @param string $rootid The comparison root element id.
+     * @param string[] $labels The escaped names of the maps, keyed by item id.
      * @return array [form configs keyed by profile, the grid HTML]
      */
-    protected function render_compare_panes($compare, string $rootid): array {
+    protected function render_compare_panes($compare, string $rootid, array $labels): array {
         $formconfigs = [];
         $panes = '';
         foreach (['left' => $compare->get_left(), 'right' => $compare->get_right()] as $side => $item) {
@@ -345,7 +380,7 @@ class renderer extends plugin_renderer_base {
             $containerid = $rootid . '_' . $side . '_editor';
             $header = html_writer::tag(
                 'h5',
-                ($item->authorname !== '' ? s($item->authorname) : get_string('map', 'mod_vimigallery')),
+                $labels[(string) $item->id] ?? get_string('map', 'mod_vimigallery'),
                 ['class' => 'h6']
             );
             $hidden = html_writer::empty_tag('input', ['type' => 'hidden', 'id' => $inputid, 'value' => (string) $item->mapjson]);
@@ -365,6 +400,32 @@ class renderer extends plugin_renderer_base {
     }
 
     /**
+     * Links from the chosen answers to the solutions that belong to them.
+     *
+     * @param compare $compare The comparison.
+     * @param string[] $labels The names of the maps by id, as HTML.
+     * @return string HTML.
+     */
+    protected function render_solution_links(compare $compare, array $labels): string {
+        $links = '';
+        $sides = array_filter([$compare->get_left(), $compare->get_right()]);
+        foreach ($sides as $item) {
+            $solution = $compare->get_solution($item);
+            if ($solution === null || in_array($solution->id, array_column($sides, 'id'), true)) {
+                continue;
+            }
+            $label = $labels[(string) $item->id] ?? get_string('map', 'mod_vimigallery');
+            $links .= html_writer::div(html_writer::link(
+                new moodle_url('/mod/vimigallery/compare.php', [
+                    'id' => $compare->cmid(), 'left' => $item->id, 'right' => $solution->id,
+                ]),
+                get_string('comparesolution', 'mod_vimigallery', $label)
+            ), 'vimigallery-compare-solution mb-2');
+        }
+        return $links;
+    }
+
+    /**
      * Preload the mod_vimipad editor language strings for the embedded editor.
      *
      * @return void
@@ -380,5 +441,33 @@ class renderer extends plugin_renderer_base {
         if ($keys) {
             $this->page->requires->strings_for_js($keys, 'mod_vimipad');
         }
+    }
+
+    /**
+     * A small form with one button that changes something about a gallery.
+     *
+     * @param moodle_url $target The page that does it, with the course module id.
+     * @param string $action What to do.
+     * @param int $itemid The map to do it to, or 0 for the whole gallery.
+     * @param string $label The content of the button, as HTML.
+     * @param string $class Further classes of the button.
+     * @return string HTML.
+     */
+    public function action_button(moodle_url $target, string $action, int $itemid, string $label, string $class = ''): string {
+        $hidden = html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $target->param('id')])
+            . html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => $action])
+            . html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+        if ($itemid > 0) {
+            $hidden .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'item', 'value' => $itemid]);
+        }
+        $button = html_writer::tag('button', $label, [
+            'type' => 'submit',
+            'class' => trim('btn btn-link p-0 border-0 align-baseline ' . $class),
+        ]);
+        return html_writer::tag('form', $hidden . $button, [
+            'method' => 'post',
+            'action' => $target->out_omit_querystring(),
+            'class' => 'd-inline',
+        ]);
     }
 }

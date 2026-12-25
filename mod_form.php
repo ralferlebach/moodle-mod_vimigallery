@@ -124,6 +124,7 @@ class mod_vimigallery_mod_form extends moodleform_mod {
         $mform->addElement('select', 'sourcemode', get_string('sourcemode', 'mod_vimigallery'), [
             'reference' => get_string('sourcemode_reference', 'mod_vimigallery'),
             'submissions' => get_string('sourcemode_submissions', 'mod_vimigallery'),
+            'working' => get_string('sourcemode_working', 'mod_vimigallery'),
         ]);
         $mform->setDefault('sourcemode', 'reference');
         $mform->addHelpButton('sourcemode', 'sourcemode', 'mod_vimigallery');
@@ -221,6 +222,43 @@ class mod_vimigallery_mod_form extends moodleform_mod {
         if (isset($selectors[$type])) {
             $defaultvalues[$selectors[$type]] = $cmid;
         }
+    }
+
+    /**
+     * Refuse the working state for sources that have none.
+     *
+     * @param array $data The submitted data.
+     * @param array $files The submitted files.
+     * @return array The errors, keyed by element name.
+     */
+    public function validation($data, $files) {
+        global $USER;
+
+        $errors = parent::validation($data, $files);
+        if (($data['sourcemode'] ?? '') === 'working' && ($data['sourcetype'] ?? '') === 'qtype') {
+            $errors['sourcemode'] = get_string('error:workingonlyvimipad', 'mod_vimigallery');
+        }
+        // Say so now instead of leaving files out later without a word.
+        if (($data['sourcetype'] ?? 'upload') === 'upload' && !empty($data['vimijson'])) {
+            $names = [];
+            foreach (file_get_all_files_in_draftarea((int) $data['vimijson']) as $draft) {
+                $file = get_file_storage()->get_file(
+                    \context_user::instance($USER->id)->id,
+                    'user',
+                    'draft',
+                    (int) $data['vimijson'],
+                    $draft->filepath,
+                    $draft->filename
+                );
+                if ($file && !vimigallery_is_map_file($file)) {
+                    $names[] = $draft->filename;
+                }
+            }
+            if ($names !== []) {
+                $errors['vimijson'] = get_string('error:nomapfiles', 'mod_vimigallery', s(implode(', ', $names)));
+            }
+        }
+        return $errors;
     }
 
     /**

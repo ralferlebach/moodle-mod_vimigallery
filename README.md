@@ -1,7 +1,7 @@
 moodle-mod_vimigallery
 ======================
 
-[![Moodle Plugin CI](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-ci.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions?query=workflow%3A%22Moodle+Plugin+CI%22+branch%3Amain) [![ViMi Pad: Gallery](https://img.shields.io/badge/ViMi%20Pad-Gallery-0f6cbf)](https://ralferlebach.github.io/Moodle-ViMiPad-Plugins/)
+[![Moodle Plugin CI (main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml?query=branch%3Amain) [![ViMi Pad: Gallery](https://img.shields.io/badge/ViMi%20Pad-Gallery-0f6cbf)](https://ralferlebach.github.io/Moodle-ViMiPad-Plugins/)
 
 The ViMi Gallery activity shows a set of ViMi Pad knowledge maps as an album - one map at a time, with previous and next controls - either embedded on the course page or behind a link.
 
@@ -25,10 +25,22 @@ also never reaches a reader here.
 Requirements
 ------------
 
-This plugin requires Moodle 4.5+
+This plugin requires Moodle 4.5 and supports Moodle 4.5 to 5.3, the range declared as `$plugin->supported` in version.php.
 
-It also requires the ViMi Pad activity, declared as a dependency in version.php and installed in the
-same version (currently 1.0.0 / 2026100500):
+These combinations are tested automatically for every release:
+
+| Moodle | PHP | Database |
+|---|---|---|
+| 4.5 | 8.2, 8.3 | MariaDB, PostgreSQL |
+| 5.0 | 8.2, 8.3 | PostgreSQL, MariaDB |
+| 5.1 | 8.3 | PostgreSQL, MariaDB |
+| 5.2 | 8.3 | PostgreSQL |
+| 5.3 | 8.3 | PostgreSQL |
+
+Other PHP versions that your Moodle release accepts may work, but are not tested here.
+
+It also requires the ViMi Pad activity, declared as a dependency in version.php. Install both from the same release:
+every build pins the activity build it was tested against:
 
 * **mod_vimipad (ViMi Pad)** - required dependency: the gallery renders through its embeddable read-only editor and validates through its map API\
   https://github.com/ralferlebach/moodle-mod_vimipad
@@ -69,6 +81,10 @@ Usage & Settings
 After installing the plugin, it does not do anything to Moodle yet. Add a ViMi Gallery activity to a
 course and choose where its maps come from: a ViMi Pad activity, a Database field, a Quiz question,
 or files you upload.
+
+For a ViMi Pad activity you can also choose which state is shown: the model solution, the maps as
+they were submitted, or the current working state, submitted or not. In group mode the working state
+shows one map per group, and a reader sees only the groups the ViMi Pad activity would show them.
 
 The gallery has no site-wide settings. Everything is decided per activity: whether it appears
 embedded on the course page or behind a link, whether author names are shown, whether readers may
@@ -135,6 +151,12 @@ An overview of the whole plugin family is published at:
 https://ralferlebach.github.io/Moodle-ViMiPad-Plugins/
 
 
+Security reports and contributions
+----------------------------------
+
+Please do not report a security problem in a public issue; see SECURITY.md. How to contribute a change, and which checks it has to pass, is described in CONTRIBUTING.md.
+
+
 Bug and problem reports / Support requests
 ------------------------------------------
 
@@ -175,7 +197,7 @@ This plugin is designed to be compatible with all currently supported versions o
 Translating this plugin
 -----------------------
 
-This Moodle plugin is provided with English and German language packs only. Translations into other languages must be managed through AMOS (https://lang.moodle.org), where they will become part of Moodle's official language pack.
+The released package of this plugin contains English only. The repository also keeps translations into 15 languages, for testing and as a starting point. Translations into other languages must be managed through AMOS (https://lang.moodle.org), where they will become part of Moodle's official language pack.
 
 As the plugin creator, we continue to maintain the German translation. For all other languages, we kindly ask you to contribute your translations directly in AMOS. These contributions will be reviewed by Moodle's official language pack maintainers before being included in the official repository.
 

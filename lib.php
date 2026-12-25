@@ -85,6 +85,11 @@ function vimigallery_prepare_source_fields($data) {
     $data->sourcetype = empty($data->sourcetype) ? 'upload' : $data->sourcetype;
     $data->freshness = empty($data->freshness) ? 'live' : $data->freshness;
     $data->sourcemode = empty($data->sourcemode) ? 'reference' : $data->sourcemode;
+    // Only a ViMi Pad activity has a working state. The form says so; data from
+    // elsewhere falls back to the default instead of selecting nothing sensible.
+    if ($data->sourcemode === 'working' && $data->sourcetype !== 'vimipad') {
+        $data->sourcemode = 'reference';
+    }
 
     vimigallery_decode_source_selection($data);
     vimigallery_validate_source_selection($data);
@@ -203,6 +208,9 @@ function vimigallery_add_instance($data, $mform = null) {
 /**
  * Update an existing gallery instance.
  *
+ * Settings, files and maps change together or not at all. A source that cannot be read
+ * leaves the gallery as it was, not with new settings and old maps.
+ *
  * @param stdClass $data The form data.
  * @param mod_vimigallery_mod_form|null $mform The form.
  * @return bool Always true.
@@ -213,11 +221,16 @@ function vimigallery_update_instance($data, $mform = null) {
     vimigallery_prepare_source_fields($data);
     $data->id = $data->instance;
     $data->timemodified = time();
-    $DB->update_record('vimigallery', $data);
-
     $context = context_module::instance($data->coursemodule);
-    vimigallery_save_source_files($data, $context);
-    vimigallery_rebuild_items($data->id, $context);
+    vimigallery_exclusively((int) $data->id, static function () use ($DB, $data, $context): void {
+        $origin = 'id, sourcetype, sourcecmid, sourcefieldid, sourcemode';
+        $before = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
+        $DB->update_record('vimigallery', $data);
+        $after = $DB->get_record('vimigallery', ['id' => $data->id], $origin, MUST_EXIST);
+
+        vimigallery_save_source_files($data, $context);
+        vimigallery_write_items((int) $data->id, $context, $before != $after);
+    });
 
     return true;
 }
@@ -270,66 +283,135 @@ function vimigallery_save_source_files($data, context_module $context) {
 }
 
 /**
- * Rebuild the gallery items from the stored source files.
+ * Do something to the maps of a gallery that nobody else may do at the same time.
  *
- * Each JSON file becomes one frozen item. Files that do not parse into a map are
- * skipped. Ordering follows the file name for a stable, predictable sequence.
+ * All of it happens or nothing. Whoever comes second waits, and then finds what the
+ * first one has made of the gallery.
  *
  * @param int $galleryid The gallery instance id.
- * @param context_module $context The module context.
- * @return void
+ * @param callable $work What to do.
+ * @return mixed What the work returns.
+ * @throws moodle_exception If somebody else is still at it after ten seconds.
  */
-function vimigallery_rebuild_items($galleryid, context_module $context) {
+function vimigallery_exclusively(int $galleryid, callable $work): mixed {
     global $DB;
 
-    $gallery = $DB->get_record('vimigallery', ['id' => $galleryid], '*', MUST_EXIST);
+    $lock = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items')->get_lock((string) $galleryid, 10);
+    if (!$lock) {
+        throw new moodle_exception('locktimeout');
+    }
+    try {
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $result = $work();
+            $transaction->allow_commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if (!$transaction->is_disposed()) {
+                $transaction->rollback($e);
+            }
+            throw $e;
+        }
+    } finally {
+        $lock->release();
+    }
+}
 
-    // Remember which content each existing comment belonged to, so comments can
-    // survive a rebuild when the same map is still present.
-    $oldcomments = $DB->get_records_sql(
-        "SELECT c.id, i.sourcekey, i.contenthash
-           FROM {vimigallery_comment} c
-           JOIN {vimigallery_item} i ON i.id = c.itemid
-          WHERE c.galleryid = :galleryid",
-        ['galleryid' => $galleryid]
+/**
+ * Bring the stored maps of a gallery up to date with their source.
+ *
+ * Maps are recognised by the identity of their origin, never by their content or
+ * position. A map that is known stays the same item: with its comments, its place and
+ * whether it is shown. New maps go to the end. A map leaves the gallery only if the
+ * source says that it is gone; see {@see \mod_vimigallery\source\source_interface::withheld()}.
+ *
+ * @param int $galleryid The gallery instance id.
+ * @param context_module $context The gallery context.
+ * @return int How many maps were kept without being updated.
+ */
+function vimigallery_rebuild_items($galleryid, context_module $context): int {
+    return vimigallery_exclusively(
+        (int) $galleryid,
+        static fn(): int => vimigallery_write_items((int) $galleryid, $context, false)
     );
+}
 
+/**
+ * The work of {@see vimigallery_rebuild_items()}, inside the lock and transaction.
+ *
+ * @param int $galleryid The gallery instance id.
+ * @param context_module $context The gallery context.
+ * @param bool $newsource Whether the gallery shows something else from now on. Nothing is kept then.
+ * @return int How many maps were kept without being updated.
+ */
+function vimigallery_write_items(int $galleryid, context_module $context, bool $newsource): int {
+    global $DB, $USER;
+
+    $gallery = $DB->get_record('vimigallery', ['id' => $galleryid], '*', MUST_EXIST);
     $entries = vimigallery_collect_entries($gallery, $context);
 
-    // Everything above only reads. The destructive swap happens in one
-    // transaction, so a failure while replacing the items rolls back to the
-    // previous, working gallery instead of leaving it emptied.
-    $transaction = $DB->start_delegated_transaction();
-    $olditemids = $DB->get_fieldset_select('vimigallery_item', 'id', 'galleryid = ?', [$galleryid]);
-    if (!empty($olditemids)) {
-        [$insql, $inparams] = $DB->get_in_or_equal($olditemids);
-        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $inparams);
+    $known = [];
+    $gone = [];
+    foreach ($DB->get_records('vimigallery_item', ['galleryid' => $galleryid], 'sortorder, id', 'id, sourcekey') as $item) {
+        $key = (string) $item->sourcekey;
+        if ($newsource || $key === '' || isset($known[$key])) {
+            $gone[] = $item->id;
+        } else {
+            $known[$key] = $item->id;
+        }
     }
-    $DB->delete_records('vimigallery_item', ['galleryid' => $galleryid]);
-    $sortorder = 0;
+    $missing = array_map('strval', array_diff(array_keys($known), array_column($entries, 'sourcekey')));
+    $source = $gallery->freshness === 'live' ? null : vimigallery_make_source($gallery);
+    $kept = $source === null || $missing === [] ? [] : $source->withheld($missing, (int) $USER->id);
+    if ($gallery->sourcetype === 'upload') {
+        // A file that cannot be read any more is no reason to throw away what people
+        // have written about the map it used to hold.
+        $kept = array_values(array_intersect($missing, vimigallery_upload_keys(vimigallery_rejected_uploads($context))));
+    }
+    foreach (array_diff($missing, $kept) as $key) {
+        $gone[] = $known[$key];
+        unset($known[$key]);
+    }
+
+    if ($gone !== []) {
+        [$insql, $params] = $DB->get_in_or_equal($gone);
+        $DB->delete_records_select('vimigallery_comment', "itemid $insql", $params);
+        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $params);
+        $DB->delete_records_select('vimigallery_item', "id $insql", $params);
+    }
+    $place = 0;
+    foreach ($known as $itemid) {
+        $DB->set_field('vimigallery_item', 'sortorder', $place++, ['id' => $itemid]);
+    }
     foreach ($entries as $entry) {
-        $itemid = $DB->insert_record('vimigallery_item', (object) [
-            'galleryid' => $galleryid,
-            'sortorder' => $sortorder++,
-            'visible' => 1,
+        $record = (object) [
             'sourcetype' => $entry['sourcetype'],
             'profile' => $entry['profile'],
             'mapjson' => $entry['mapjson'],
             'authorname' => $entry['authorname'],
             'contenthash' => sha1($entry['mapjson']),
             'sourceuserid' => $entry['sourceuserid'] ?? null,
-            'sourcekey' => $entry['sourcekey'] ?? null,
-            'timecreated' => time(),
-        ]);
+            'questionslot' => $entry['questionslot'] ?? null,
+            'questionversion' => $entry['questionversion'] ?? null,
+        ];
+        $itemid = $known[$entry['sourcekey']] ?? null;
+        if ($itemid !== null) {
+            $record->id = $itemid;
+            $DB->update_record('vimigallery_item', $record);
+            $DB->delete_records('vimigallery_item_user', ['itemid' => $itemid]);
+        } else {
+            $record->galleryid = $galleryid;
+            $record->sortorder = $place++;
+            $record->visible = 1;
+            $record->sourcekey = $entry['sourcekey'];
+            $record->timecreated = time();
+            $itemid = $DB->insert_record('vimigallery_item', $record);
+        }
         foreach ($entry['contributors'] ?? [] as $contributor) {
-            $DB->insert_record('vimigallery_item_user', (object) [
-                'itemid' => $itemid,
-                'userid' => (int) $contributor,
-            ]);
+            $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $itemid, 'userid' => (int) $contributor]);
         }
     }
-    vimigallery_relink_comments($galleryid, $oldcomments);
-    $transaction->allow_commit();
+    return count($kept);
 }
 
 /**
@@ -355,6 +437,8 @@ function vimigallery_collect_entries($gallery, context_module $context) {
                     'mapjson' => $sourceitem->mapjson,
                     'authorname' => $sourceitem->authorname,
                     'sourceuserid' => $sourceitem->sourceuserid ?? null,
+                    'questionslot' => $sourceitem->questionslot ?? null,
+                    'questionversion' => $sourceitem->questionversion ?? null,
                     // The source item id is already a stable origin identity
                     // (attempt+slot, snapshot, record), so it doubles as the key
                     // that carries comments across a rebuild.
@@ -382,19 +466,11 @@ function vimigallery_collect_entries($gallery, context_module $context) {
 function vimigallery_upload_entries(context_module $context) {
     $entries = [];
     // Upload source (default): one frozen item per stored JSON file.
-    $fs = get_file_storage();
-    $files = $fs->get_area_files($context->id, 'mod_vimigallery', 'source', 0, 'filename', false);
-    foreach ($files as $file) {
-        if ($file->get_filesize() > \mod_vimipad\api\value::MAX_BYTES) {
+    foreach (vimigallery_uploads($context) as $file) {
+        if (!vimigallery_is_map_file($file)) {
             continue;
         }
         $content = $file->get_content();
-        // Uploaded files are teacher-supplied but still arbitrary input, so
-        // they must satisfy the public ViMi Pad map policy before they are
-        // materialised and later handed to the editor or the scorer.
-        if (!\mod_vimipad\api\value::is_valid($content)) {
-            continue;
-        }
         $decoded = json_decode($content, true);
         $profile = isset($decoded['profile']) && is_string($decoded['profile'])
             ? $decoded['profile'] : 'conceptmap';
@@ -409,7 +485,7 @@ function vimigallery_upload_entries(context_module $context) {
             // An uploaded file keeps its identity through its stored name, so a
             // comment stays with the same file across a rebuild even when two
             // uploads happen to hold identical maps.
-            'sourcekey' => 'upload:' . $file->get_filename(),
+            'sourcekey' => vimigallery_upload_keys([$file->get_filename()])[0],
         ];
     }
 
@@ -417,39 +493,55 @@ function vimigallery_upload_entries(context_module $context) {
 }
 
 /**
- * Re-attach or drop comments after a rebuild, matching on item content hash.
+ * The files uploaded to a gallery.
  *
- * @param int $galleryid The gallery instance id.
- * @param array $oldcomments Records of id => (id, contenthash) captured before rebuild.
- * @return void
+ * @param context_module $context The gallery context.
+ * @return stored_file[] The files by name.
  */
-function vimigallery_relink_comments($galleryid, array $oldcomments) {
-    global $DB;
-    if (empty($oldcomments)) {
-        return;
-    }
+function vimigallery_uploads(context_module $context): array {
+    return get_file_storage()->get_area_files($context->id, 'mod_vimigallery', 'source', 0, 'filename', false);
+}
 
-    // Match on the origin identity, not on the content. Two maps can legitimately
-    // be byte-identical - empty maps, a shared template, identical answers - and
-    // a hash cannot tell them apart, so hash matching could move a comment onto
-    // someone else's map. The content hash remains only as an integrity marker.
-    $newitems = $DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey');
-    $keytoid = [];
-    foreach ($newitems as $item) {
-        if (!empty($item->sourcekey) && !isset($keytoid[$item->sourcekey])) {
-            $keytoid[$item->sourcekey] = $item->id;
-        }
-    }
+/**
+ * Whether a file holds a map that a gallery can show.
+ *
+ * Uploads are teacher-supplied but still arbitrary input. They must satisfy the public
+ * ViMi Pad map policy before they are stored as maps and later handed to the editor or
+ * the scorer. The size comes first, so that a huge file is not even read.
+ *
+ * @param stored_file $file The file.
+ * @return bool
+ */
+function vimigallery_is_map_file(stored_file $file): bool {
+    return $file->get_filesize() <= \mod_vimipad\api\value::MAX_BYTES
+        && \mod_vimipad\api\value::is_valid($file->get_content());
+}
 
-    foreach ($oldcomments as $comment) {
-        $key = $comment->sourcekey ?? null;
-        if (!empty($key) && isset($keytoid[$key])) {
-            $DB->set_field('vimigallery_comment', 'itemid', $keytoid[$key], ['id' => $comment->id]);
-        } else {
-            // The map this comment belonged to is no longer in the gallery.
-            $DB->delete_records('vimigallery_comment', ['id' => $comment->id]);
-        }
-    }
+/**
+ * The names of the uploaded files that hold no map and are therefore not shown.
+ *
+ * The form refuses such files. They can still come from a restore, or from a time when
+ * the rules were others.
+ *
+ * @param context_module $context The gallery context.
+ * @return string[] The names.
+ */
+function vimigallery_rejected_uploads(context_module $context): array {
+    $rejected = array_filter(
+        vimigallery_uploads($context),
+        static fn(stored_file $file): bool => !vimigallery_is_map_file($file)
+    );
+    return array_values(array_map(static fn(stored_file $file): string => $file->get_filename(), $rejected));
+}
+
+/**
+ * The identities of the maps from files with these names.
+ *
+ * @param string[] $filenames The names.
+ * @return string[] The keys, in the same order.
+ */
+function vimigallery_upload_keys(array $filenames): array {
+    return array_map(static fn(string $name): string => 'upload:' . $name, $filenames);
 }
 
 /**

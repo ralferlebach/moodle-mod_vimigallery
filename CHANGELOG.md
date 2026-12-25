@@ -2,7 +2,169 @@
 
 
 
-## Unreleased
+## 1.1.0-dev, build 2026122501
+
+### Security
+- Graders get the model solutions of those answers only that the quiz lets them see, with
+  separate groups and groupings as for the answers themselves.
+
+### Changed
+- The comparison pairs an answer with the solution of the very question that was answered,
+  not by its place and version, which two questions drawn at random can share. Both carry
+  the name of the question, and an answer has a link to its solution. Where question or
+  solution are gone there is none. (#13)
+- A backup keeps the order of maps and comments on every database.
+
+### Build and tests
+- No known vulnerability of any level in the packages for testing. parse5 is at 8.1.1, so
+  that no exception is left. Findings of a lower level are named in the log. (#10)
+
+## 1.1.0-dev, build 2026122402
+
+### Changed
+- Maps from a quiz say which question they belong to and in which version. When answers
+  are compared, graders also get the model solutions of the versions that were really
+  attempted, also for questions drawn at random. (#13)
+- Files that hold no map, or are too large, are refused by name in the form. They used to
+  be left out without a word. A map whose file has become unreadable keeps its place and
+  its comments, and the page for arranging names the file.
+- Arranging, hiding and commenting wait for a refresh and the other way round.
+
+### Fixed
+- With names switched off, the name of an author in an uploaded file stays hidden however
+  the file writes it.
+
+### Build and tests
+- A coverage figure that has a floor and is missing, or that has nothing to count, now fails
+  the check, and so does code without a floor. Exceptions need a written reason.
+- After each measurement the pipeline checks that every test file has run.
+- More code counts as critical: the pages for arranging and comparing, and the renderer.
+
+## 1.1.0-dev, build 2026122401
+
+### Security
+- Maps from a database or a quiz follow all the rules of that activity.
+
+### Changed
+- A map leaves a gallery only if its original is gone. That a source lists only its
+  newest maps, or that a person may not see a map, is no reason any more. If there are
+  more maps than a page shows, a message says so. (#14, #8)
+- The model solution of a quiz comes from the version of the question that the quiz uses.
+  It stays the same item, with its comments, when the question gets a new version. An
+  attempt is shown with the question it was made with, whatever has become of the quiz
+  since. (#13)
+
+### Fixed
+- Two refreshes at the same time could store maps twice.
+
+### Build and tests
+- Every coverage figure is at least 90 %, and the pipelines fail below that. This holds
+  for lines and branches, pages, code that decides about access, AMD modules and changed
+  lines.
+- The measurement no longer crashes with Xdebug 3.5: only files of the plugin are
+  measured, not what the tests put in place of the database.
+- A test with random sequences of changes, rights and refreshes checks that a refresh
+  never loses, doubles or exposes a map. (#9)
+- New tests for the pages, for every web service and for every upgrade step.
+- The browser stories run when somebody starts them, no longer at every push. They must
+  have run on the commit before a release.
+- The browser stories log in again at once if Moodle has emptied the password field.
+
+## 1.1.0-dev, build 2026122400
+
+### Changed
+- A refresh keeps the order of the maps and the hidden ones. New maps are added at
+  the end.
+- The similarity of two maps does not depend on which one is on the left.
+
+### Fixed
+- A refresh by somebody who may not see every map of the source removed the other
+  maps from the gallery, with their comments. They now stay as they are, and a
+  message says how many. A gallery pointed at another source starts afresh. (#8)
+- The comparison page showed the names of the authors even if the gallery does not
+  show them, which is the default. Without names the maps are now numbered, and
+  names inside uploaded files are not sent to the browser either.
+- If a refresh fails half way, the gallery stays as it was.
+
+### Build and tests
+- The pipelines wait up to ten minutes for a branch of mod_vimipad that is behind,
+  and then say which build is missing. Every job of a run uses the same commit.
+- Coverage has separate figures for pages and for the code that decides about access
+  and stored data. Pages count among the branches.
+
+## 1.1.0-dev, build 2026122301
+
+### Security
+- Output on the comparison page. Details will follow in a security advisory.
+- Stored copies of current maps (static and snapshot galleries) were shown to
+  everybody who could open the gallery. They now follow the rules of the ViMi Pad
+  activity at every view, as live galleries do, for the page, a single map, the
+  comparison and comments. (#8)
+
+### Fixed
+- A page with the current maps of many groups put every map together, although it
+  shows only the first. It now asks the database no more often for a hundred groups
+  than for three. Stored galleries read only the first map as well.
+- Contributors of a stored map were lost in a restore, and stored copies of current
+  maps still pointed to the maps of the old course.
+
+### Build and tests
+- Coverage counts lines and branches, separately for PHP and JavaScript, and shows
+  the changed lines on their own. A missing report, one from another commit, or one
+  that leaves out a file of the plugin stops the pipeline. The floors in
+  .github/coverage.json warn until the maintainer confirms them.
+- PHPCompatibility for PHP 8.2 to 8.4, and Semgrep with own rules for the ways data
+  enters and leaves a Moodle plugin. Both are tried on examples first.
+- The browser stories run on development as well, on Moodle 4.5 and 5.3.
+- A release also needs the security workflow and the browser stories of both
+  Moodle versions. A skipped PHP unit test fails the run.
+- The tests of the quiz and database sources run in every pipeline.
+- Load test with galleries on several sources, and requests for maps of other
+  groups: tests/load/sources.php.
+
+## 1.1.0-dev, build 2026122300
+
+### Added
+- A gallery can show the current working state of a ViMi Pad activity, submitted
+  or not. In group mode every group is one map, and a reader sees only the groups
+  the ViMi Pad activity would show them. (#8)
+
+### Fixed
+- Arrow keys pressed in the comment box turned the page.
+- The previous and next buttons were covered by the map when no comments were
+  shown below it.
+- "Scroll both maps together" had no effect on the comparison page.
+
+### Build and tests
+- PHP 8.1 is no longer tested. The supported Moodle range is unchanged.
+- The pipelines pin their actions, moodle-plugin-ci and PHPStan, keep coverage
+  reports for PHP and JavaScript, and have a separate security workflow (npm
+  audit, workflow checks, CodeQL, Scorecard) and Dependabot.
+- mod_vimipad is resolved once per run, to one commit, for every job. The release
+  check refuses runs with different commits, or a commit without a tag.
+- A tagged release needs every check in .github/release-requirements.json,
+  successful and on the commit that is packed. Missing, skipped or neutral checks
+  stop it, and the published ZIP must be the one that was installed for the test.
+- Developer scripts answer the web with 404 and an empty page, and are tested for
+  it. Development files stay out of the release ZIP.
+- PHPStan (level 5, with a baseline of reviewed findings) runs against a real
+  Moodle code base.
+- Accessibility stories: WCAG 2.2 A and AA rules with axe, use by keyboard alone,
+  and use at 200 % zoom.
+- Browser stories for hiding a map, comments, comparison and the working state;
+  JavaScript unit tests for the viewer, comparison and arranging.
+- SECURITY.md and CONTRIBUTING.md; the README names the tested combinations, and
+  its badge shows the release pipeline of main.
+
+## 1.1.0-dev, builds up to 2026100601
+
+- Development line after 1.0.0: MATURITY_ALPHA, release 1.1.0-dev. Version
+  numbers now advance with every delivered build.
+
+### Added
+- A display-check gallery in the Playwright seed holds one map in snapshot
+  shape, and story D1 checks that it is drawn at its stored positions, with its
+  arrowheads and without editing tools.
 
 ### Added
 - Plugin logo added as pix/mod_vimigallery-icon-color-200.png and .svg. The

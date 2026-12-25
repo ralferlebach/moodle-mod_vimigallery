@@ -156,4 +156,54 @@ final class lazyload_test extends \advanced_testcase {
         // The remaining slides carry the id the viewer fetches them with.
         $this->assertStringContainsString('data-itemid', $html);
     }
+
+    /**
+     * A page with many maps asks the database no more often than one with few, for
+     * stored copies as well as for current maps of many groups.
+     */
+    public function test_queries_do_not_grow_with_the_maps(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $reads = [];
+        foreach ([3, 12] as $count) {
+            $course = $gen->create_course();
+            $pad = $gen->create_module('vimipad', [
+                'course' => $course->id, 'collaborationmode' => 1, 'groupmode' => SEPARATEGROUPS,
+            ]);
+            $student = $gen->create_and_enrol($course, 'student');
+            for ($i = 0; $i < $count; $i++) {
+                $group = $gen->create_group(['courseid' => $course->id]);
+                $workspace = (new \mod_vimipad\local\service\workspace_service())
+                    ->get_or_create_for_group($pad, (int) $group->id);
+                $gen->get_plugin_generator('mod_vimipad')
+                    ->create_node($workspace, ['stableid' => 'node_aaaaaaaaaaa1', 'label' => 'A']);
+            }
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+            foreach (['live', 'static'] as $freshness) {
+                $gallery = $gen->create_module('vimigallery', [
+                    'course' => $course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $pad->cmid,
+                    'sourcemode' => 'working', 'freshness' => $freshness, 'allowcomments' => 1, 'showauthors' => 1,
+                ]);
+                foreach ([[get_admin(), $count], [$student, 1]] as [$user, $slides]) {
+                    $this->setUser($user);
+                    $cminfo = get_fast_modinfo($course)->get_cm($gallery->cmid);
+                    $PAGE = new \moodle_page();
+                    $PAGE->set_url('/mod/vimigallery/view.php', ['id' => $gallery->cmid]);
+                    $PAGE->set_cm($cminfo);
+                    $before = $DB->perf_get_reads();
+                    $html = $PAGE->get_renderer('mod_vimigallery')->render(new output\gallery($cminfo));
+                    $used = $DB->perf_get_reads() - $before;
+                    $this->assertSame($slides, preg_match_all('~class="[^"]*vimigallery-slide[ "]~', $html));
+                    $reads[$freshness . $user->username][] = $used;
+                }
+                $this->setAdminUser();
+            }
+        }
+        foreach (['liveadmin', 'staticadmin'] as $case) {
+            $this->assertLessThanOrEqual($reads[$case][0] + 1, $reads[$case][1], $case . ': ' . json_encode($reads));
+        }
+        $this->assertLessThan(60, max(array_merge(...array_values($reads))), json_encode($reads));
+    }
 }

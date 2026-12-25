@@ -26,13 +26,27 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+
+// A tool for the command line only. This stands before everything else, so a copy
+// in a site installed from a Git checkout neither runs nor says anything on the web.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit(1);
+}
+
 define('CLI_SCRIPT', true);
 
 require(__DIR__ . '/../../../../config.php');
 require_once($CFG->dirroot . '/course/lib.php');
+require_once($CFG->dirroot . '/group/lib.php');
 require_once($CFG->dirroot . '/course/modlib.php');
 require_once($CFG->dirroot . '/user/lib.php');
 require_once($CFG->libdir . '/enrollib.php');
+
+// Some of what happens below asks who is acting, for example a gallery that takes
+// copies of the maps this person may see.
+\core\session\manager::set_user(get_admin());
 
 /**
  * Create or fetch a user with a known password, enrolled into a course.
@@ -129,10 +143,166 @@ foreach ([['Water cycle', 'a'], ['Food web', 'b']] as $i => $pair) {
     ]);
 }
 
+// A second gallery holding one map in exactly the shape a submitted snapshot
+// has, for the display story: the positions decoded under "layout" in the v1
+// layout format, and the relation fields as the database returns them, so the
+// direction is the string "1". A gallery once redrew such a map with an invented
+// layout and without arrowheads. The three nodes sit on one horizontal line,
+// which no fallback layout would produce.
+$display = add_moduleinfo((object) [
+    'modulename' => 'vimigallery',
+    'module' => $module->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'Display check',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'displaymode' => 'page',
+    'showtabs' => 1,
+    'showauthors' => 1,
+    'sourcetype' => 'upload',
+    'freshness' => 'live',
+    'sourcemode' => 'reference',
+    'allowcomments' => 0,
+    'enablecompare' => 0,
+    'completioncommentsmin' => 0,
+], $course);
+$ids = ['pump' => 'node_aaaaaaaaaaa1', 'valve' => 'node_aaaaaaaaaaa2', 'tank' => 'node_aaaaaaaaaaa3'];
+$snapshotmap = json_encode([
+    'profile' => 'conceptmap',
+    'revision' => '3',
+    'nodes' => [
+        ['stableid' => $ids['pump'], 'type' => 'concept', 'label' => 'Pump', 'metadatajson' => '{}'],
+        ['stableid' => $ids['valve'], 'type' => 'concept', 'label' => 'Valve', 'metadatajson' => '{}'],
+        ['stableid' => $ids['tank'], 'type' => 'concept', 'label' => 'Tank', 'metadatajson' => '{}'],
+    ],
+    'relations' => [
+        ['stableid' => 'rel_aaaaaaaaaaa1', 'sourceid' => $ids['pump'], 'targetid' => $ids['valve'],
+            'type' => '', 'label' => 'feeds', 'direction' => '1', 'metadatajson' => '{}'],
+        ['stableid' => 'rel_aaaaaaaaaaa2', 'sourceid' => $ids['valve'], 'targetid' => $ids['tank'],
+            'type' => '', 'label' => 'fills', 'direction' => '1', 'metadatajson' => '{}'],
+    ],
+    'containers' => [],
+    'layout' => [
+        'v' => 1,
+        'pos' => [
+            $ids['pump'] => ['x' => 700, 'y' => 800],
+            $ids['valve'] => ['x' => 1200, 'y' => 800],
+            $ids['tank'] => ['x' => 1700, 'y' => 800],
+        ],
+        'size' => (object) [],
+    ],
+]);
+$DB->insert_record('vimigallery_item', (object) [
+    'galleryid' => (int) $display->instance,
+    'sortorder' => 0,
+    'visible' => 1,
+    'sourcetype' => 'upload',
+    'profile' => 'conceptmap',
+    'mapjson' => $snapshotmap,
+    'authorname' => 'Author S',
+    'contenthash' => sha1('snapshot-shape'),
+    'sourceuserid' => null,
+    'sourcekey' => 'upload:snapshot',
+    'timecreated' => $now,
+]);
+$displaypath = '/mod/vimigallery/view.php?id=' . (int) $display->coursemodule;
+
 $path = '/mod/vimigallery/view.php?id=' . $cmid;
+
+// A group activity whose groups are at work but have submitted nothing, and a
+// live gallery on it, for the stories about the current working state. The
+// student belongs to group A.
+$groups = [];
+foreach (['A', 'B'] as $name) {
+    $groups[$name] = (int) groups_create_group((object) ['courseid' => $course->id, 'name' => 'Group ' . $name]);
+}
+groups_add_member($groups['A'], $student->id);
+$padmodule = $DB->get_record('modules', ['name' => 'vimipad'], '*', MUST_EXIST);
+$pad = add_moduleinfo((object) [
+    'modulename' => 'vimipad',
+    'module' => $padmodule->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'Group work',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'defaultprofile' => 'conceptmap',
+    'collaborationmode' => 1,
+    'groupmode' => SEPARATEGROUPS,
+    'gradingmode' => 0,
+    'aienabled' => 0,
+], $course);
+$workspaces = [];
+foreach ($groups as $name => $groupid) {
+    $workspaces[$name] = (int) $DB->insert_record('vimipad_workspace', (object) [
+        'vimipadid' => (int) $pad->instance, 'userid' => null, 'groupid' => $groupid, 'currentrevision' => 1,
+        'locked' => 0, 'timecreated' => $now, 'timemodified' => $now,
+    ]);
+    $stableid = 'node_' . substr(md5('seed' . $name), 0, 12);
+    $DB->insert_record('vimipad_node', (object) [
+        'workspaceid' => $workspaces[$name], 'stableid' => $stableid, 'type' => 'concept', 'label' => 'Idea of ' . $name,
+        'contentformat' => FORMAT_HTML, 'createdby' => $student->id, 'modifiedby' => $student->id, 'deleted' => 0,
+        'timecreated' => $now, 'timemodified' => $now,
+    ]);
+    $DB->insert_record('vimipad_operation', (object) [
+        'workspaceid' => $workspaces[$name], 'revision' => 1, 'operationtype' => 'node_create',
+        'payloadjson' => json_encode(['stableid' => $stableid, 'type' => 'concept', 'label' => 'Idea of ' . $name]),
+        'userid' => $student->id, 'timecreated' => $now,
+    ]);
+}
+$working = add_moduleinfo((object) [
+    'modulename' => 'vimigallery',
+    'module' => $module->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'Work in progress',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'displaymode' => 'page',
+    'showtabs' => 1,
+    'showauthors' => 1,
+    'sourcetype' => 'vimipad',
+    'vimipadsource' => (int) $pad->coursemodule,
+    'freshness' => 'live',
+    'sourcemode' => 'working',
+    'allowcomments' => 0,
+    'enablecompare' => 1,
+    'completioncommentsmin' => 0,
+], $course);
+// The same as copies, taken by somebody who sees every group.
+$stored = add_moduleinfo((object) [
+    'modulename' => 'vimigallery',
+    'module' => $module->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'Class at a glance',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'displaymode' => 'page',
+    'showtabs' => 1,
+    'showauthors' => 1,
+    'sourcetype' => 'vimipad',
+    'vimipadsource' => (int) $pad->coursemodule,
+    'freshness' => 'snapshot',
+    'sourcemode' => 'working',
+    'allowcomments' => 0,
+    'enablecompare' => 1,
+    'completioncommentsmin' => 0,
+], $course);
 
 echo "export VIMIGALLERY_BASE_URL='{$CFG->wwwroot}'\n";
 echo "export VIMIGALLERY_PATH='{$path}'\n";
+echo "export VIMIGALLERY_DISPLAY_PATH='{$displaypath}'\n";
+echo "export VIMIGALLERY_WORKING_CMID='{$working->coursemodule}'\n";
+echo "export VIMIGALLERY_STORED_CMID='{$stored->coursemodule}'\n";
+echo "export VIMIGALLERY_PAD_CMID='{$pad->coursemodule}'\n";
+echo "export VIMIGALLERY_WORKSPACE_A='{$workspaces['A']}'\n";
+echo "export VIMIGALLERY_WORKSPACE_B='{$workspaces['B']}'\n";
 echo "export VIMIGALLERY_CMID='{$cmid}'\n";
 echo "export VIMIGALLERY_TEACHER='{$teacher->username}'\n";
 echo "export VIMIGALLERY_TEACHER_PASS='Vimi!gal_T1'\n";

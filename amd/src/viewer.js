@@ -28,7 +28,7 @@
 
 
 import Ajax from 'core/ajax';
-import {buildCommentElement} from 'mod_vimigallery/logic';
+import {buildCommentElement, usesArrowKeys} from 'mod_vimigallery/logic';
 import Notification from 'core/notification';
 
 /**
@@ -191,6 +191,9 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
     // Keyboard navigation when the gallery is focused.
     root.setAttribute('tabindex', '0');
     root.addEventListener('keydown', (e) => {
+        if (usesArrowKeys(e.target, root)) {
+            return;
+        }
         if (e.key === 'ArrowLeft') {
             show(current - 1);
         } else if (e.key === 'ArrowRight') {

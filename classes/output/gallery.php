@@ -17,6 +17,9 @@
 namespace mod_vimigallery\output;
 
 use cm_info;
+use mod_vimigallery\source\qtype_source;
+use mod_vimigallery\source\source_interface;
+use mod_vimigallery\source\vimipad_source;
 use renderable;
 
 /**
@@ -33,6 +36,12 @@ class gallery implements renderable {
     /** @var \stdClass The gallery instance record. */
     public \stdClass $instance;
 
+    /** @var bool Whether the last reading left out maps because there are too many. */
+    private bool $limited = false;
+
+    /** @var array[] For each user id, the working maps they may see, as key => anything. */
+    private array $workingkeys = [];
+
     /**
      * Constructor.
      *
@@ -45,28 +54,230 @@ class gallery implements renderable {
     }
 
     /**
+     * The source to read at every view, if this gallery has one.
+     *
+     * Uploads and materialised (static/snapshot) sources come from the stored items.
+     *
+     * @return source_interface|null The source, or null for stored items.
+     */
+    private function live_source(): ?source_interface {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        return $this->instance->freshness === 'live' ? vimigallery_make_source($this->instance) : null;
+    }
+
+    /**
      * The visible items in display order.
+     *
+     * A live source is read fresh, per viewer, honouring the rules of its activity.
      *
      * @return \stdClass[] The item records.
      */
     public function get_items(): array {
+        $source = $this->live_source();
+        $items = $source !== null ? $source->get_items() : $this->stored_items();
+        return array_map([$this, 'presentable'], $items);
+    }
+
+    /**
+     * An item as this gallery shows it: without its author if names are switched off.
+     *
+     * Every way to an item ends here, so no page or web service has to remember the
+     * setting. An uploaded map may name its author in the file as well. This is about the
+     * line with the name, not about anonymity: what people wrote into a map stays.
+     *
+     * @param \stdClass $item The item.
+     * @return \stdClass The item.
+     */
+    private function presentable(\stdClass $item): \stdClass {
+        if ($this->show_authors()) {
+            return $item;
+        }
+        $item->authorname = '';
+        // Decoded, not searched as text: JSON has more than one way to write a name.
+        $map = json_decode((string) ($item->mapjson ?? ''));
+        if ($map instanceof \stdClass && property_exists($map, 'author')) {
+            unset($map->author);
+            $item->mapjson = json_encode($map);
+        }
+        return $item;
+    }
+
+    /**
+     * The visible items for a page that shows the first map and fetches the others
+     * when somebody turns to them. An item without its map has an empty mapjson.
+     *
+     * @return \stdClass[] The item records.
+     */
+    public function get_outline(): array {
+        $source = $this->live_source();
+        if ($source !== null) {
+            $items = $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
+            return array_map([$this, 'presentable'], $items);
+        }
+        return array_map([$this, 'presentable'], $this->stored_items(1));
+    }
+
+    /**
+     * The stored items this viewer may open, in the order of the gallery.
+     *
+     * A page never shows more than {@see source_interface::MAX_ITEMS} maps. Copies are
+     * kept while their originals exist, so over time a gallery can hold more.
+     *
+     * @param int|null $complete How many items need their map, or null for all. The others get an empty mapjson.
+     * @return \stdClass[] The item records.
+     */
+    private function stored_items(?int $complete = null): array {
         global $DB;
 
-        // A live datafield source is read fresh, per viewer, honouring the source
-        // database's access rules. Uploads and materialised (static/snapshot)
-        // sources come from the stored items.
-        if ($this->instance->freshness === 'live') {
-            $source = vimigallery_make_source($this->instance);
-            if ($source !== null) {
-                return $source->get_items();
-            }
-        }
-
-        return array_values($DB->get_records(
+        $items = $DB->get_records(
             'vimigallery_item',
             ['galleryid' => $this->instance->id, 'visible' => 1],
-            'sortorder ASC'
-        ));
+            'sortorder ASC, id ASC',
+            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion'
+        );
+        $items = array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
+        $this->limited = count($items) > source_interface::MAX_ITEMS;
+        $items = array_slice($items, 0, source_interface::MAX_ITEMS);
+
+        $ids = array_column(array_slice($items, 0, $complete), 'id');
+        $maps = $ids === [] ? [] : $DB->get_records_list('vimigallery_item', 'id', $ids, '', 'id, mapjson');
+        foreach ($items as $item) {
+            $item->mapjson = (string) ($maps[$item->id]->mapjson ?? '');
+        }
+        return $items;
+    }
+
+    /**
+     * Whether the last reading left out maps because a page takes only so many.
+     *
+     * @return bool
+     */
+    public function is_limited(): bool {
+        return $this->limited;
+    }
+
+    /**
+     * Whether a user may open a stored map.
+     *
+     * Uploaded maps, model solutions and submissions were put on show by whoever
+     * set up the gallery. A copy of a working state is different: nobody handed it
+     * in, so it stays under the rules of its ViMi Pad activity, as they are now.
+     * If the activity or the map is gone, nobody can be asked and nothing is shown.
+     *
+     * @param \stdClass $item The stored item.
+     * @param int|null $userid The user, or null for the current user.
+     * @return bool
+     */
+    public function may_open(\stdClass $item, ?int $userid = null): bool {
+        global $CFG, $USER;
+
+        if (!$this->shows_working_state() && !vimipad_source::is_working_key($item->sourcekey)) {
+            return true;
+        }
+        $userid = $userid ?? (int) $USER->id;
+        if (!isset($this->workingkeys[$userid])) {
+            require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+            $source = $this->shows_working_state() ? vimigallery_make_source($this->instance) : null;
+            $this->workingkeys[$userid] = $source instanceof vimipad_source
+                ? array_flip($source->viewable_working_keys($userid)) : [];
+        }
+        return isset($this->workingkeys[$userid][(string) $item->sourcekey]);
+    }
+
+    /**
+     * One visible item by its id.
+     *
+     * @param string $itemid The item id.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    public function get_item(string $itemid): ?\stdClass {
+        $item = $this->find_item($itemid);
+        return $item === null ? null : $this->presentable($item);
+    }
+
+    /**
+     * One visible item by its id, with everything known about it.
+     *
+     * @param string $itemid The item id.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    private function find_item(string $itemid): ?\stdClass {
+        global $DB;
+
+        $source = $this->live_source();
+        if ($source instanceof \mod_vimigallery\source\single_item_source) {
+            return $source->get_item($itemid);
+        }
+        if ($source !== null) {
+            foreach ($source->get_items() as $item) {
+                if ((string) $item->id === $itemid) {
+                    return $item;
+                }
+            }
+            return null;
+        }
+        $item = ctype_digit($itemid) ? $DB->get_record('vimigallery_item', [
+            'id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1,
+        ]) : false;
+        return $item && $this->may_open($item) ? $item : null;
+    }
+
+    /**
+     * The model solutions of the questions that these maps answer.
+     *
+     * They are read from the quiz at every view and only for its graders, whether the
+     * gallery itself is live or holds copies. See {@see qtype_source::attempted_references()}.
+     *
+     * @param \stdClass[] $items Maps of this gallery that this viewer sees.
+     * @return \stdClass[] The solutions as items. Their `answers` are ids of the maps.
+     */
+    public function get_references(array $items): array {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        $source = $this->instance->sourcemode === qtype_source::MODE_SUBMISSIONS
+            ? vimigallery_make_source($this->instance) : null;
+        if (!$source instanceof qtype_source) {
+            return [];
+        }
+        // A copy has a number of its own and says where it comes from.
+        $ids = [];
+        foreach ($items as $item) {
+            $ids[(string) ($item->sourcekey ?? $item->id)] = (string) $item->id;
+        }
+        $references = $source->attempted_references(array_map('strval', array_keys($ids)));
+        foreach ($references as $reference) {
+            $reference->answers = array_map(static fn(string $key): string => $ids[$key], $reference->answers);
+        }
+        return $references;
+    }
+
+    /**
+     * Which question of a quiz a map belongs to, and in which version.
+     *
+     * @param \stdClass $item The item.
+     * @return string The text, or '' if the map is not from a quiz or that is not known.
+     */
+    public static function question_label(\stdClass $item): string {
+        if (empty($item->questionslot) || empty($item->questionversion)) {
+            return '';
+        }
+        return get_string('questionversion', 'mod_vimigallery', (object) [
+            'question' => implode(' + ', $item->questionslots ?? [(int) $item->questionslot]),
+            'version' => (int) $item->questionversion,
+        ]);
+    }
+
+    /**
+     * Whether the maps are working states rather than finished work.
+     *
+     * @return bool
+     */
+    public function shows_working_state(): bool {
+        return $this->instance->sourcetype === 'vimipad'
+            && $this->instance->sourcemode === vimipad_source::MODE_WORKING;
     }
 
     /**

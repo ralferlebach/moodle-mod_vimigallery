@@ -5,7 +5,11 @@
 # branch protection. Mirrors mod_vimipad's release CI, adapted for a satellite:
 # mod_vimipad is checked out as an extra plugin. No bundle/JS jobs.
 #
-# Matrix: Moodle 4.5 / 5.0 / 5.2  x  PHP 8.1-8.3  x  mariadb / pgsql
+# Matrix: Moodle 4.5, 5.0, 5.1, 5.2 and 5.3 with PHP 8.2 and 8.3 on MariaDB and
+# PostgreSQL, in selected combinations. Moodle 5.2 and later need PHP 8.3.
+#
+# The names of these jobs are listed in .github/release-requirements.json. A
+# release needs every one of them, so a renamed cell has to be renamed there too.
 ##############################################################################
 
 name: Moodle Plugin Release CI
@@ -14,8 +18,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
   pull_request:
     branches:
       - main
@@ -32,29 +34,106 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MOODLE_CI: '^4'
+  MOODLE_CI: '4.5.13'
   COMPOSER_NO_INTERACTION: 1
   COMPOSER_PROCESS_TIMEOUT: 0
   COMPOSER_NO_AUDIT: 1
   PGPASSWORD: moodle
   VIMIPAD_REPO: ralferlebach/moodle-mod_vimipad
-  # Development runs float on mod_vimipad development. A release/tag run must pin
-  # this to an immutable tag or SHA so the qualified dependency is reproducible;
-  # override it via the workflow input or the VIMIPAD_RELEASE_REF variable.
+  # The mod_vimipad state to qualify against. Set the variable VIMIPAD_RELEASE_REF
+  # to the tag or commit the release will name. Whatever stands here is resolved
+  # to one commit for the whole run, and only a commit with a release tag is
+  # accepted when this plugin itself is released.
   VIMIPAD_REF: ${{ github.event.inputs.vimipad_ref || vars.VIMIPAD_RELEASE_REF || 'main' }}
+
+permissions:
+  contents: read
 
 jobs:
 
+  # The dependency is resolved once, to a commit, and every job checks out that
+  # commit. Otherwise a push to mod_vimipad in the middle of a run would leave its
+  # cells testing different combinations. The empty artifact named after the commit
+  # is what the release workflow reads later.
+  core:
+    name: "Resolve mod_vimipad"
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Waits a few minutes for a branch that is still behind, then says what to do.
+      - name: Resolve the mod_vimipad ref to a commit
+        id: resolve
+        env:
+          REF: ${{ env.VIMIPAD_REF }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/core_ready.py --repo "$VIMIPAD_REPO" --ref "$REF" | tee vimipad-core.txt
+
+      - name: Record the commit for the release check
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vimipad-core-${{ steps.resolve.outputs.sha }}
+          path: vimipad-core.txt
+          retention-days: 90
+
+  js-unit:
+    name: "JavaScript unit tests"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Run Jest with coverage
+        run: |
+          npm ci --no-audit --no-fund
+          npm test -- --coverage --coverageReporters=text --coverageReporters=lcov
+
+      - name: Probe the release check
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
+      # Missing or foreign reports, files left out, and figures below the floors in
+      # .github/coverage.json are errors.
+      - name: Check the JavaScript coverage
+        env:
+          BASE: HEAD^1
+        run: |
+          printf '{"sha": "%s"}\n' "$(git rev-parse HEAD)" > coverage/coverage-meta.json
+          python3 .github/scripts/coverage_check.py --js coverage/lcov.info \
+            --meta coverage/coverage-meta.json --sha "$(git rev-parse HEAD)" --base "$BASE" \
+            --json coverage/coverage-js.json
+
+      - name: Keep the JavaScript coverage report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-js
+          path: |
+            coverage/lcov.info
+            coverage/coverage-*.json
+          if-no-files-found: error
+          retention-days: 90
+
   ci:
+    needs: core
     name: "CI / ${{ matrix.moodle-branch }} / PHP ${{ matrix.php }} / ${{ matrix.db.engine }}"
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { moodle-branch: MOODLE_405_STABLE, php: '8.1', db: { engine: pgsql,   type: pgsql,   port: 5432, user: moodle, pass: moodle } }
           - { moodle-branch: MOODLE_405_STABLE, php: '8.2', db: { engine: mariadb, type: mariadb, port: 3306, user: root,   pass: root   } }
-          - { moodle-branch: MOODLE_405_STABLE, php: '8.3', db: { engine: pgsql,   type: pgsql,   port: 5432, user: moodle, pass: moodle } }
+          - { moodle-branch: MOODLE_405_STABLE, php: '8.3', db: { engine: pgsql,   type: pgsql,   port: 5432, user: moodle, pass: moodle }, coverage: true }
           - { moodle-branch: MOODLE_500_STABLE, php: '8.2', db: { engine: pgsql,   type: pgsql,   port: 5432, user: moodle, pass: moodle } }
           - { moodle-branch: MOODLE_500_STABLE, php: '8.3', db: { engine: mariadb, type: mariadb, port: 3306, user: root,   pass: root   } }
           - { moodle-branch: MOODLE_501_STABLE, php: '8.3', db: { engine: pgsql,   type: pgsql,   port: 5432, user: moodle, pass: moodle } }
@@ -84,34 +163,48 @@ jobs:
 
     steps:
       - name: Checkout plugin
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: plugin
+          fetch-depth: ${{ matrix.coverage && '0' || '1' }}
 
       - name: Checkout mod_vimipad (dependency)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: ${{ env.VIMIPAD_REPO }}
-          ref: ${{ env.VIMIPAD_REF }}
+          ref: ${{ needs.core.outputs.sha }}
           path: deps/moodle-mod_vimipad
 
-      - name: Record the qualified mod_vimipad commit
+      - name: Confirm the mod_vimipad commit
+        env:
+          EXPECTED: ${{ needs.core.outputs.sha }}
         run: |
-          SHA="$(git -C deps/moodle-mod_vimipad rev-parse HEAD)"
-          echo "Qualified against mod_vimipad ${{ env.VIMIPAD_REF }} -> $SHA"
-          echo "mod_vimipad ref: ${{ env.VIMIPAD_REF }}"  >> "$GITHUB_STEP_SUMMARY"
-          echo "mod_vimipad SHA: $SHA"                    >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ env.VIMIPAD_REF }}" = "development" ] || [ "${{ env.VIMIPAD_REF }}" = "main" ]; then
-            echo "::warning::This run qualifies against the moving development branch; a release must pin an immutable tag or SHA."
-          fi
+          actual=$(git -C deps/moodle-mod_vimipad rev-parse HEAD)
+          echo "mod_vimipad expected $EXPECTED, checked out $actual"
+          test "$actual" = "$EXPECTED"
+
+      # The gallery shows maps from quizzes and databases too. Both plugins are
+      # optional on a real site, but here they must be present, or the tests of
+      # those sources would be skipped and still look green.
+      - name: Checkout the optional source plugins
+        env:
+          PEER_REF: ${{ vars.VIMIPAD_PEER_REF || github.base_ref || github.ref_name }}
+        run: |
+          for peer in qtype_vimipad datafield_vimipad; do
+            git clone --quiet "https://github.com/ralferlebach/moodle-$peer.git" "deps/moodle-$peer"
+            git -C "deps/moodle-$peer" checkout --quiet "$PEER_REF" || git -C "deps/moodle-$peer" checkout --quiet main
+            echo "$peer $(git -C "deps/moodle-$peer" rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Set up PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: zip, gd, intl, xmlrpc, soap, mbstring, pdo_mysql, pdo_pgsql
           ini-values: max_input_vars=5000
-          coverage: none
+          coverage: ${{ matrix.coverage && 'xdebug' || 'none' }}
 
       - name: Install en_AU.UTF-8 locale
         run: sudo locale-gen en_AU.UTF-8 && sudo update-locale
@@ -163,8 +256,42 @@ jobs:
       - name: Mustache lint
         run: moodle-plugin-ci mustache
 
+      # Coverage is measured in one cell only: the numbers do not depend on the
+      # database, and the driver slows the suite down.
       - name: PHPUnit
-        run: moodle-plugin-ci phpunit --fail-on-warning
+        if: ${{ !matrix.coverage }}
+        run: moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped
+
+      # Every plugin file counts, tested or not. See .github/scripts/coverage.sh.
+      - name: PHPUnit with coverage of lines and branches
+        if: ${{ matrix.coverage }}
+        env:
+          BASE: HEAD^1
+        run: |
+          (cd moodle && GITHUB_SHA=$(git -C ../plugin rev-parse HEAD) \
+            bash mod/vimigallery/.github/scripts/coverage.sh mod/vimigallery "$GITHUB_WORKSPACE/coverage")
+          python3 plugin/.github/scripts/coverage_check.py --php coverage/coverage.xml \
+            --branches coverage/branches.json --meta coverage/coverage-meta.json \
+            --sha "$(git -C plugin rev-parse HEAD)" --base "$BASE" --json coverage/coverage-php.json
+
+      - name: Keep the PHP coverage report
+        if: ${{ matrix.coverage }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-php
+          path: ${{ github.workspace }}/coverage
+          if-no-files-found: error
+          retention-days: 90
+
+      # Once is enough. The findings depend on the PHPDoc of the core, so the
+      # Moodle version is fixed. See .github/phpstan/README.md.
+      - name: Static analysis with PHPStan
+        if: ${{ matrix.coverage }}
+        run: |
+          composer global require --no-interaction --no-progress phpstan/phpstan:2.1.56
+          phpstan="$(composer global config bin-dir --absolute --quiet)/phpstan"
+          cd moodle/mod/vimigallery
+          "$phpstan" analyse -c .github/phpstan/phpstan.neon --memory-limit 4G --no-progress
 
       # moodle-plugin-ci sets no fail dump path, so without this line --dump
       # prints nothing and no screenshots or HTML are kept. The directory is
@@ -186,7 +313,7 @@ jobs:
       # behind; without them a JavaScript hang shows only as a timeout.
       - name: Keep the Behat fail dumps
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: behat-faildump-${{ strategy.job-index }}
           path: ${{ github.workspace }}/**/behat_dump
@@ -194,6 +321,7 @@ jobs:
           retention-days: 7
   # 1b. JS / AMD / Structure Lint (ESLint + AMD build + reproducibility gate).
   lint-js:
+    needs: core
     name: "JS / AMD / Structure Lint"
     runs-on: ubuntu-24.04
     services:
@@ -207,28 +335,28 @@ jobs:
           --health-interval=10s --health-retries=10
     steps:
       - name: Checkout plugin
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: plugin
 
       - name: Checkout mod_vimipad (dependency)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: ${{ env.VIMIPAD_REPO }}
-          ref: ${{ env.VIMIPAD_REF }}
+          ref: ${{ needs.core.outputs.sha }}
           path: deps/moodle-mod_vimipad
 
-      - name: Record the qualified mod_vimipad commit
+      - name: Confirm the mod_vimipad commit
+        env:
+          EXPECTED: ${{ needs.core.outputs.sha }}
         run: |
-          SHA="$(git -C deps/moodle-mod_vimipad rev-parse HEAD)"
-          echo "Qualified against mod_vimipad ${{ env.VIMIPAD_REF }} -> $SHA"
-          echo "mod_vimipad ref: ${{ env.VIMIPAD_REF }}"  >> "$GITHUB_STEP_SUMMARY"
-          echo "mod_vimipad SHA: $SHA"                    >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ env.VIMIPAD_REF }}" = "development" ] || [ "${{ env.VIMIPAD_REF }}" = "main" ]; then
-            echo "::warning::This run qualifies against the moving development branch; a release must pin an immutable tag or SHA."
-          fi
+          actual=$(git -C deps/moodle-mod_vimipad rev-parse HEAD)
+          echo "mod_vimipad expected $EXPECTED, checked out $actual"
+          test "$actual" = "$EXPECTED"
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.2'
           extensions: mbstring, pdo, pdo_mysql, gd, xml, zip, intl
@@ -274,20 +402,16 @@ jobs:
       - name: Snapshot committed AMD build
         run: |
           mkdir -p /tmp/amdref
-          cp moodle/mod/vimigallery/amd/build/viewer.min.js     /tmp/amdref/
-          cp moodle/mod/vimigallery/amd/build/viewer.min.js.map /tmp/amdref/
+          cp moodle/mod/vimigallery/amd/build/*.min.js* /tmp/amdref/
 
-      - name: Grunt - AMD module (ESLint + build)
+      - name: Grunt - AMD modules (ESLint + build)
         working-directory: ${{ github.workspace }}/moodle/mod/vimigallery/amd
         run: |
-          npx grunt amd \
-            --files=mod/vimigallery/amd/src/viewer.js \
-            --max-lint-warnings=0
+          npx grunt amd --max-lint-warnings=0 \
+            --files=mod/vimigallery/amd/src/arrange.js,mod/vimigallery/amd/src/compare.js,mod/vimigallery/amd/src/logic.js,mod/vimigallery/amd/src/viewer.js
 
       - name: Verify committed AMD build matches the rebuild
-        run: |
-          diff /tmp/amdref/viewer.min.js     moodle/mod/vimigallery/amd/build/viewer.min.js
-          diff /tmp/amdref/viewer.min.js.map moodle/mod/vimigallery/amd/build/viewer.min.js.map
+        run: diff -r /tmp/amdref moodle/mod/vimigallery/amd/build
 
       - name: PHPDoc check
         run: moodle-plugin-ci phpdoc --max-warnings 0
@@ -301,17 +425,52 @@ jobs:
       - name: Check upgrade savepoints
         run: moodle-plugin-ci savepoints
 
+  # Publishes the two reports of this commit to Coveralls, kept apart by language.
+  # Off until the repository is registered there and the variable is set.
+  coveralls:
+    name: "Publish coverage"
+    needs: [ci, js-unit]
+    if: ${{ vars.COVERALLS_ENABLED == 'true' && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: coverage-*
+          path: coverage-reports
+      - name: PHP report
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          file: coverage-reports/coverage-php/coverage.xml
+          format: clover
+          flag-name: php
+          parallel: true
+      - name: JavaScript report
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          file: coverage-reports/coverage-js/lcov.info
+          format: lcov
+          flag-name: js
+          parallel: true
+      - name: Finish
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          parallel-finished: true
+
   ci-complete:
     name: CI complete
-    needs: [ci, lint-js]
+    needs: [core, ci, lint-js, js-unit]
     runs-on: ubuntu-24.04
     if: always()
     steps:
       - name: All matrix jobs must have succeeded
         run: |
-          if [[ "${{ needs.ci.result }}" == "success" && "${{ needs.lint-js.result }}" == "success" ]]; then
+          if [[ "${{ needs.core.result }}" == "success" && "${{ needs.ci.result }}" == "success" \
+            && "${{ needs.lint-js.result }}" == "success" && "${{ needs.js-unit.result }}" == "success" ]]; then
             echo "All CI jobs passed."
           else
-            echo "ci=${{ needs.ci.result }} lint-js=${{ needs.lint-js.result }} - a job failed or was cancelled."
+            echo "core=${{ needs.core.result }} js-unit=${{ needs.js-unit.result }} ci=${{ needs.ci.result }} lint-js=${{ needs.lint-js.result }} - a job failed or was cancelled."
             exit 1
           fi

@@ -75,17 +75,24 @@ final class comment_test extends \advanced_testcase {
     }
 
     /**
-     * Posting to an item of another gallery is rejected.
+     * Posting to an item of another gallery is rejected, and so is an empty comment.
      *
      * @return void
      */
     public function test_post_invalid_item(): void {
         $this->resetAfterTest();
-        [, $cm] = $this->make();
-        $user = $this->getDataGenerator()->create_user();
-
-        $this->expectException(\moodle_exception::class);
-        comment_service::post($cm, -1, (int) $user->id, 'x');
+        global $DB;
+        [, $cm, $itemid] = $this->make();
+        $userid = (int) $this->getDataGenerator()->create_user()->id;
+        foreach ([[-1, 'x', 'invaliditem'], [$itemid, " \n", 'emptycomment']] as [$id, $text, $error]) {
+            try {
+                comment_service::post($cm, (int) $id, $userid, $text);
+                $this->fail($error);
+            } catch (\moodle_exception $e) {
+                $this->assertSame($error, $e->errorcode);
+            }
+        }
+        $this->assertSame(0, $DB->count_records('vimigallery_comment'));
     }
 
     /**

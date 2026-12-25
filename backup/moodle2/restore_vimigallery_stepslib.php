@@ -37,6 +37,10 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         $paths[] = new restore_path_element('vimigallery_item', '/activity/vimigallery/items/item');
         if ($this->get_setting_value('userinfo')) {
             $paths[] = new restore_path_element(
+                'vimigallery_item_user',
+                '/activity/vimigallery/items/item/contributors/contributor'
+            );
+            $paths[] = new restore_path_element(
                 'vimigallery_comment',
                 '/activity/vimigallery/items/item/comments/comment'
             );
@@ -78,9 +82,9 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
     }
 
     /**
-     * Restore one comment on a map.
+     * Restore one contributor to a map that is joint work.
      *
-     * @param array $data The comment data.
+     * @param array $data The contributor data.
      * @return void
      */
     protected function process_vimigallery_item_user($data) {
@@ -140,6 +144,9 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         global $DB;
 
         $gallery = $DB->get_record('vimigallery', ['id' => $this->task->get_activityid()]);
+        if ($gallery) {
+            $this->remap_keys((int) $gallery->id);
+        }
         if (!$gallery || empty($gallery->sourcecmid) || $gallery->sourcetype === 'upload') {
             return;
         }
@@ -167,5 +174,41 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
             }
         }
         $DB->update_record('vimigallery', $update);
+    }
+
+    /**
+     * Point the stored maps at the restored originals they came from.
+     *
+     * An id of the old site must not stay: here it could belong to anybody's map. For a
+     * working state the key even decides who may look at the copy. A copy whose original
+     * was not restored gets a key that no map has. It keeps its comments until the
+     * gallery is refreshed, and a working state is shown to nobody.
+     *
+     * @param int $galleryid The restored gallery.
+     * @return void
+     */
+    private function remap_keys(int $galleryid): void {
+        global $DB;
+
+        $origins = [
+            'vpw' => 'vimipad_workspace', 'vp' => 'vimipad_snapshot', 'df' => 'data_record',
+            'qe' => 'question_bank_entry', 'qa' => 'quiz_attempt',
+        ];
+        foreach ($DB->get_records('vimigallery_item', ['galleryid' => $galleryid], '', 'id, sourcekey') as $item) {
+            if (!preg_match('/^(vpw|vp|df|qe|qt|qa)(\d+)(_\d+)?$/', (string) $item->sourcekey, $match)) {
+                continue;
+            }
+            $kind = $match[1];
+            $oldid = (int) $match[2];
+            if ($kind === 'qt') {
+                // Backups from before build 2026122401 name the version of the question.
+                $questionid = (int) $this->get_mappingid('question', $oldid, 0);
+                $newid = (int) $DB->get_field('question_versions', 'questionbankentryid', ['questionid' => $questionid]);
+                $kind = 'qe';
+            } else {
+                $newid = (int) $this->get_mappingid($origins[$kind], $oldid, 0);
+            }
+            $DB->set_field('vimigallery_item', 'sourcekey', $kind . $newid . ($match[3] ?? ''), ['id' => $item->id]);
+        }
     }
 }

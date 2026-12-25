@@ -1,0 +1,26 @@
+{
+  "confirmed": true,
+  "floors": {
+    "php-lines": 90,
+    "php-pages-lines": 90,
+    "php-critical-lines": 93,
+    "php-changed-lines": 90,
+    "php-pages-changed-lines": 90,
+    "php-branches": 90,
+    "php-pages-branches": 90,
+    "php-critical-branches": 93,
+    "amd-lines": 97,
+    "amd-branches": 90,
+    "amd-changed-lines": 90
+  },
+  "critical": [
+    "^classes/source/",
+    "^classes/external/",
+    "^classes/local/",
+    "^classes/output/gallery\\.php$",
+    "^classes/output/(arrange_page|compare|renderer)\\.php$",
+    "^classes/privacy/",
+    "^lib\\.php$",
+    "^backup/"
+  ]
+}

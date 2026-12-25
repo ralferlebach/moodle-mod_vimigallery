@@ -27,8 +27,17 @@ export interface GalleryEnv {
     galleryPath: string;
     /** The gallery's course module id, for compare/arrange URLs. */
     cmid: string;
+    /** The live gallery on unsubmitted group work, and the activity it shows. */
+    workingCmid: string;
+    storedCmid: string;
+    padCmid: string;
+    /** The workspaces of the two groups; the student belongs to group A. */
+    workspaceA: string;
+    workspaceB: string;
     teacher: TestUser;
     student: TestUser;
+    /** Path to the display-check gallery, or '' when not seeded. */
+    displayPath: string;
 }
 
 /**
@@ -51,7 +60,15 @@ export function readEnv(): GalleryEnv {
     return {
         baseURL: process.env.VIMIGALLERY_BASE_URL ?? 'http://localhost:8000',
         galleryPath: need('VIMIGALLERY_PATH'),
+        // The gallery holding one map in snapshot shape; optional so an older
+        // seed still runs the other stories.
+        displayPath: process.env.VIMIGALLERY_DISPLAY_PATH ?? '',
         cmid: need('VIMIGALLERY_CMID'),
+        workingCmid: need('VIMIGALLERY_WORKING_CMID'),
+        storedCmid: need('VIMIGALLERY_STORED_CMID'),
+        padCmid: need('VIMIGALLERY_PAD_CMID'),
+        workspaceA: need('VIMIGALLERY_WORKSPACE_A'),
+        workspaceB: need('VIMIGALLERY_WORKSPACE_B'),
         teacher: {
             username: need('VIMIGALLERY_TEACHER'),
             password: need('VIMIGALLERY_TEACHER_PASS'),
@@ -73,19 +90,54 @@ export function readEnv(): GalleryEnv {
  * @param user The user to log in as.
  */
 export async function login(page: import('@playwright/test').Page, baseURL: string, user: TestUser): Promise<void> {
-    const {expect} = await import('@playwright/test');
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
         await page.goto(`${baseURL}/login/index.php`);
+        // The login page's own script empties the password field when it starts, so
+        // typing before it has run submits a blank password.
+        await scriptsReady(page);
         await page.locator('#username').fill(user.username);
         await page.locator('#password').fill(user.password);
+        // Sometimes that script starts later still, and Moodle answers a blank password
+        // with its error message. So look for either outcome, and try again at once.
         await page.locator('#loginbtn').click();
-        try {
-            await expect(page).not.toHaveURL(/\/login\//, {timeout: 20_000});
+        await page.locator('#loginerrormessage, body:not(.pagelayout-login)').first()
+            .waitFor({state: 'attached', timeout: 30_000});
+        if (await page.locator('#loginerrormessage').count() === 0) {
             return;
-        } catch (error) {
-            if (attempt === 2) {
-                throw error;
-            }
         }
     }
+    throw new Error(`Moodle refused to log in ${user.username}.`);
+}
+
+/**
+ * Wait until Moodle's scripts have started, so that buttons they bind react.
+ *
+ * @param page The Playwright page.
+ */
+export async function scriptsReady(page: import('@playwright/test').Page): Promise<void> {
+    await page.waitForFunction(() => {
+        const pending = (window as unknown as {M?: {util?: {pending_js?: unknown[]}}}).M?.util?.pending_js;
+        return document.readyState === 'complete' && Array.isArray(pending) && pending.length === 0;
+    }, undefined, {timeout: 30_000});
+}
+
+/**
+ * Call a web service from the user's own session, as the page's scripts do.
+ *
+ * @param page A page of the logged-in user on this site.
+ * @param methodname The web service.
+ * @param args Its arguments.
+ * @returns The answer, or the error code if it was refused.
+ */
+export async function callService<T>(
+    page: import('@playwright/test').Page, methodname: string, args: Record<string, unknown>
+): Promise<{data?: T; errorcode?: string}> {
+    return page.evaluate(async ([method, methodargs]) => {
+        const cfg = (window as unknown as {M: {cfg: {wwwroot: string; sesskey: string}}}).M.cfg;
+        const response = await fetch(`${cfg.wwwroot}/lib/ajax/service.php?sesskey=${cfg.sesskey}`, {
+            method: 'POST', body: JSON.stringify([{index: 0, methodname: method, args: methodargs}]),
+        });
+        const [answer] = await response.json();
+        return answer.error ? {errorcode: answer.exception.errorcode} : {data: answer.data};
+    }, [methodname, args] as [string, Record<string, unknown>]);
 }
