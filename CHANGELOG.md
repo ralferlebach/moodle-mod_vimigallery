@@ -2,6 +2,27 @@
 
 
 
+## 1.1.0-dev, build 2026122402
+
+### Changed
+- Maps from a quiz say which question they belong to and in which version. When answers
+  are compared, graders also get the model solutions of the versions that were really
+  attempted, also for questions drawn at random. (#13)
+- Files that hold no map, or are too large, are refused by name in the form. They used to
+  be left out without a word. A map whose file has become unreadable keeps its place and
+  its comments, and the page for arranging names the file.
+- Arranging, hiding and commenting wait for a refresh and the other way round.
+
+### Fixed
+- With names switched off, the name of an author in an uploaded file stays hidden however
+  the file writes it.
+
+### Build and tests
+- A coverage figure that has a floor and is missing, or that has nothing to count, now fails
+  the check, and so does code without a floor. Exceptions need a written reason.
+- After each measurement the pipeline checks that every test file has run.
+- More code counts as critical: the pages for arranging and comparing, and the renderer.
+
 ## 1.1.0-dev, build 2026122401
 
 ### Security

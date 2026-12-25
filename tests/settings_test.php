@@ -187,6 +187,8 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame([], $errors(['sourcetype' => 'vimipad', 'sourcemode' => 'working']));
         $this->assertSame(['sourcemode'], $errors(['sourcetype' => 'qtype', 'sourcemode' => 'working']));
 
+        $this->assert_files_are_checked($form, $base);
+
         $this->assertTrue($form->completion_rule_enabled(['completioncommentsenabled' => 1, 'completioncommentsmin' => 2]));
         $this->assertFalse($form->completion_rule_enabled(['completioncommentsenabled' => 1, 'completioncommentsmin' => 0]));
         $this->assertFalse($form->completion_rule_enabled(['completioncommentsmin' => 2]));
@@ -206,5 +208,36 @@ final class settings_test extends \advanced_testcase {
             $this->assertNotNull($data);
             $this->assertEquals($stored, $data->completioncommentsmin);
         }
+    }
+
+    /**
+     * Files without a map are refused by name, whatever they are called. Nothing is
+     * left out in silence.
+     *
+     * @param \mod_vimigallery_mod_form $form The form.
+     * @param array $base What every form sends.
+     */
+    private function assert_files_are_checked(\mod_vimigallery_mod_form $form, array $base): void {
+        global $USER;
+        $map = '{"profile":"mindmap","nodes":[{"stableid":"a","label":"X"}],"relations":[]}';
+        $draft = file_get_unused_draft_itemid();
+        $add = fn(string $name, string $content) => get_file_storage()->create_file_from_string([
+            'contextid' => \context_user::instance($USER->id)->id, 'component' => 'user', 'filearea' => 'draft',
+            'itemid' => $draft, 'filepath' => '/', 'filename' => $name,
+        ], $content);
+        $data = ['sourcetype' => 'upload', 'vimijson' => $draft] + $base;
+        $this->assertSame([], $form->validation($data, []));
+        $add('good.json', $map);
+        $this->assertSame([], $form->validation($data, []));
+        $add('empty.json', '');
+        $add('list.json', '[1]');
+        $add('huge.json', str_pad($map, \mod_vimipad\api\value::MAX_BYTES + 1));
+        $error = $form->validation($data, [])['vimijson'];
+        foreach (['empty.json', 'list.json', 'huge.json'] as $name) {
+            $this->assertStringContainsString($name, $error);
+        }
+        $this->assertStringNotContainsString('good.json', $error);
+        // Only what is about to be used counts.
+        $this->assertSame([], $form->validation(['sourcetype' => 'vimipad'] + $data, []));
     }
 }

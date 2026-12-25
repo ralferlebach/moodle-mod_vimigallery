@@ -187,9 +187,14 @@ final class compare_test extends \advanced_testcase {
         [$cminfo, $id1, $id2] = $this->make();
         $map = json_decode($this->map('Animal'));
         $map->author = 'Ann Author';
-        foreach ([$id1, $id2] as $id) {
+        // The same name of the field, written in two ways.
+        $plain = json_encode($map);
+        $escaped = str_replace('"author"', '"\\u0061uth\\u006fr"', $plain);
+        $this->assertEquals(json_decode($plain), json_decode($escaped));
+        $this->assertStringNotContainsString('"author"', $escaped);
+        foreach ([$id1 => $escaped, $id2 => $plain] as $id => $json) {
             $DB->update_record('vimigallery_item', (object) [
-                'id' => $id, 'authorname' => 'Ann Author', 'mapjson' => json_encode($map),
+                'id' => $id, 'authorname' => 'Ann Author', 'mapjson' => $json,
             ]);
         }
         $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
@@ -201,9 +206,14 @@ final class compare_test extends \advanced_testcase {
             // In both menus and above its map.
             $this->assertSame(3, substr_count($html, '>' . get_string('mapn', 'mod_vimigallery', $number) . '<'));
         }
-        $answer = external\get_item::execute((int) $cminfo->id, $id1);
-        $this->assertStringNotContainsString('Ann Author', json_encode($answer));
-        $this->assertStringContainsString('Animal', json_encode($answer));
+        foreach ([$id1, $id2] as $id) {
+            $answer = external\get_item::execute((int) $cminfo->id, $id);
+            $this->assertStringNotContainsString('Ann Author', json_encode($answer));
+            $this->assertStringContainsString('Animal', json_encode($answer));
+        }
+        $album = $PAGE->get_renderer('mod_vimigallery')->render(new output\gallery($cminfo));
+        $this->assertStringContainsString('data-', $album);
+        $this->assertStringNotContainsString('Ann Author', $album);
 
         $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $cminfo->instance]);
         $this->assertSame(6, substr_count($render(), '>Ann Author<'));

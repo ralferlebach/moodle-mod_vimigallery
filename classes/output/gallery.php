@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use cm_info;
+use mod_vimigallery\source\qtype_source;
 use mod_vimigallery\source\source_interface;
 use mod_vimigallery\source\vimipad_source;
 use renderable;
@@ -83,7 +84,8 @@ class gallery implements renderable {
      * An item as this gallery shows it: without its author if names are switched off.
      *
      * Every way to an item ends here, so no page or web service has to remember the
-     * setting. An uploaded map may name its author in the file as well.
+     * setting. An uploaded map may name its author in the file as well. This is about the
+     * line with the name, not about anonymity: what people wrote into a map stays.
      *
      * @param \stdClass $item The item.
      * @return \stdClass The item.
@@ -93,12 +95,11 @@ class gallery implements renderable {
             return $item;
         }
         $item->authorname = '';
-        if (str_contains((string) ($item->mapjson ?? ''), '"author"')) {
-            $map = json_decode($item->mapjson);
-            if ($map instanceof \stdClass && isset($map->author)) {
-                unset($map->author);
-                $item->mapjson = json_encode($map);
-            }
+        // Decoded, not searched as text: JSON has more than one way to write a name.
+        $map = json_decode((string) ($item->mapjson ?? ''));
+        if ($map instanceof \stdClass && property_exists($map, 'author')) {
+            unset($map->author);
+            $item->mapjson = json_encode($map);
         }
         return $item;
     }
@@ -134,7 +135,7 @@ class gallery implements renderable {
             'vimigallery_item',
             ['galleryid' => $this->instance->id, 'visible' => 1],
             'sortorder ASC, id ASC',
-            'id, galleryid, sortorder, profile, authorname, sourcekey'
+            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion'
         );
         $items = array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
         $this->limited = count($items) > source_interface::MAX_ITEMS;
@@ -221,6 +222,38 @@ class gallery implements renderable {
             'id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1,
         ]) : false;
         return $item && $this->may_open($item) ? $item : null;
+    }
+
+    /**
+     * The model solutions to compare the answers from a quiz with.
+     *
+     * They are read from the quiz at every view and only for its graders, whether the
+     * gallery itself is live or holds copies. See {@see qtype_source::attempted_references()}.
+     *
+     * @return \stdClass[] The solutions as items.
+     */
+    public function get_references(): array {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        $source = $this->instance->sourcemode === qtype_source::MODE_SUBMISSIONS
+            ? vimigallery_make_source($this->instance) : null;
+        return $source instanceof qtype_source ? $source->attempted_references() : [];
+    }
+
+    /**
+     * Which question of a quiz a map belongs to, and in which version.
+     *
+     * @param \stdClass $item The item.
+     * @return string The text, or '' if the map is not from a quiz or that is not known.
+     */
+    public static function question_label(\stdClass $item): string {
+        if (empty($item->questionslot) || empty($item->questionversion)) {
+            return '';
+        }
+        return get_string('questionversion', 'mod_vimigallery', (object) [
+            'question' => (int) $item->questionslot, 'version' => (int) $item->questionversion,
+        ]);
     }
 
     /**

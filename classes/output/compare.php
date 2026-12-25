@@ -42,6 +42,9 @@ class compare implements renderable {
     /** @var \stdClass|null The right-hand item. */
     protected $right;
 
+    /** @var \stdClass[] The model solutions this person may compare the maps with, by id. */
+    protected array $references;
+
     /** @var bool Whether the selectors do not offer all maps. */
     protected bool $limited;
 
@@ -58,8 +61,9 @@ class compare implements renderable {
         $this->instance = $gallery->instance;
         $this->items = $gallery->get_outline();
         $this->limited = $gallery->is_limited();
-        $this->left = $leftid === '' ? null : $gallery->get_item($leftid);
-        $this->right = $rightid === '' ? null : $gallery->get_item($rightid);
+        $this->references = array_column($gallery->get_references(), null, 'id');
+        $this->left = $leftid === '' ? null : $this->references[$leftid] ?? $gallery->get_item($leftid);
+        $this->right = $rightid === '' ? null : $this->references[$rightid] ?? $gallery->get_item($rightid);
     }
 
     /**
@@ -69,6 +73,15 @@ class compare implements renderable {
      */
     public function get_items(): array {
         return $this->items;
+    }
+
+    /**
+     * The model solutions this person may compare the maps with.
+     *
+     * @return \stdClass[] The solutions, by id.
+     */
+    public function get_references(): array {
+        return $this->references;
     }
 
     /**

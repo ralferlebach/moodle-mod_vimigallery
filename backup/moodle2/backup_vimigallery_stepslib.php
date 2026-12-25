@@ -42,7 +42,8 @@ class backup_vimigallery_activity_structure_step extends backup_activity_structu
         $items = new backup_nested_element('items');
         $item = new backup_nested_element('item', ['id'], [
             'sortorder', 'visible', 'sourcetype', 'profile', 'mapjson',
-            'authorname', 'contenthash', 'sourceuserid', 'sourcekey', 'timecreated',
+            'authorname', 'contenthash', 'sourceuserid', 'sourcekey',
+            'questionslot', 'questionversion', 'timecreated',
         ]);
         $contributors = new backup_nested_element('contributors');
         $contributor = new backup_nested_element('contributor', ['id'], ['userid']);

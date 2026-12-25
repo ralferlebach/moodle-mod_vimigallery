@@ -33,7 +33,9 @@ namespace mod_vimigallery\source;
  * Submissions mode exposes learners' attempt responses instead of the reference
  * map, subject to the viewer's own quiz permissions and group membership. What an
  * attempt was about is read from the attempt, not from the quiz as it is now, so
- * later changes to the quiz or its questions do not mix anything up.
+ * later changes to the quiz or its questions do not mix anything up. The model solution
+ * that belongs to an attempt is the one of the version that was attempted, see
+ * {@see qtype_source::attempted_references()}.
  *
  * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach
@@ -48,6 +50,9 @@ class qtype_source implements source_interface {
 
     /** @var string Prefix of the identity of a model solution, followed by its entry in the question bank. */
     private const REFERENCE_KEY = 'qe';
+
+    /** @var string Prefix of the identity of the solution of one version, followed by the question id. */
+    private const VERSION_KEY = 'qv';
 
     /** @var string Prefix of the identity of an answer, followed by attempt and slot. */
     private const SUBMISSION_KEY = 'qa';
@@ -79,20 +84,8 @@ class qtype_source implements source_interface {
         global $USER;
 
         $userid = $userid ?? (int) $USER->id;
-
-        // The qtype_vimipad plugin is an optional peer: this source reads its options table
-        // directly, so if the plugin was never installed (or has been removed)
-        // the gallery must degrade to empty rather than fail on a missing table.
-        if (!\core_component::get_plugin_directory('qtype', 'vimipad')) {
-            return [];
-        }
-
-        $cm = get_coursemodule_from_id('quiz', $this->cmid, 0, false, IGNORE_MISSING);
-        if (!$cm) {
-            return [];
-        }
-        $modinfo = get_fast_modinfo($cm->course, $userid);
-        if (!isset($modinfo->cms[$cm->id]) || !$modinfo->cms[$cm->id]->uservisible) {
+        $cm = $this->open_quiz($userid);
+        if ($cm === null) {
             return [];
         }
         $context = \context_module::instance($cm->id);
@@ -107,6 +100,67 @@ class qtype_source implements source_interface {
         }
 
         return $this->reference_items((int) $cm->instance, $context);
+    }
+
+    /**
+     * The quiz, if this person may enter it now.
+     *
+     * @param int $userid The viewer.
+     * @return \stdClass|null The course module.
+     */
+    private function open_quiz(int $userid): ?\stdClass {
+        // The qtype_vimipad plugin is an optional peer: this source reads its options table
+        // directly, so if the plugin was never installed (or has been removed)
+        // the gallery must degrade to empty rather than fail on a missing table.
+        if (!\core_component::get_plugin_directory('qtype', 'vimipad')) {
+            return null;
+        }
+        $cm = get_coursemodule_from_id('quiz', $this->cmid, 0, false, IGNORE_MISSING);
+        if (!$cm) {
+            return null;
+        }
+        $modinfo = get_fast_modinfo($cm->course, $userid);
+        return isset($modinfo->cms[$cm->id]) && $modinfo->cms[$cm->id]->uservisible ? $cm : null;
+    }
+
+    /**
+     * The model solutions that belong to the finished attempts at this quiz.
+     *
+     * An attempt was made with one version of a question. Whatever has become of the
+     * question since, only the solution of that version fits it. So there is one for
+     * each version that was attempted, also for questions that came up at random or are
+     * no longer in the quiz. Only graders get them; they are never stored.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass[] The solutions as items, by slot and version.
+     */
+    public function attempted_references(?int $userid = null): array {
+        global $DB, $USER;
+
+        $userid = $userid ?? (int) $USER->id;
+        $cm = $this->open_quiz($userid);
+        if ($cm === null || !has_capability('mod/quiz:grade', \context_module::instance($cm->id), $userid)) {
+            return [];
+        }
+        $rows = $DB->get_records_sql(
+            "SELECT qv.questionid, qv.version, MIN(qa.slot) AS slot
+               FROM {quiz_attempts} a
+               JOIN {question_attempts} qa ON qa.questionusageid = a.uniqueid
+               JOIN {question} q ON q.id = qa.questionid AND q.qtype = 'vimipad'
+               JOIN {question_versions} qv ON qv.questionid = q.id
+              WHERE a.quiz = :quizid AND a.preview = 0 AND a.state = 'finished'
+           GROUP BY qv.questionid, qv.version
+           ORDER BY slot, qv.version, qv.questionid",
+            ['quizid' => $cm->instance],
+            0,
+            self::MAX_ITEMS
+        );
+        return $this->solutions(array_map(static fn(\stdClass $row): \stdClass => (object) [
+            'questionid' => (int) $row->questionid,
+            'originkey' => self::VERSION_KEY . (int) $row->questionid,
+            'questionslot' => (int) $row->slot,
+            'questionversion' => (int) $row->version,
+        ], $rows));
     }
 
     /**
@@ -176,28 +230,41 @@ class qtype_source implements source_interface {
      * @return \stdClass[] The gallery items.
      */
     protected function reference_items(int $quizid, \context_module $context): array {
-        global $DB;
-
-        $entries = [];
+        $questions = [];
         foreach (\mod_quiz\question\bank\qbank_helper::get_question_structure($quizid, $context) as $slot) {
             if ($slot->qtype === 'vimipad') {
-                $entries[(int) $slot->questionid] = self::REFERENCE_KEY . (int) $slot->questionbankentryid;
+                $questions[] = (object) [
+                    'questionid' => (int) $slot->questionid,
+                    'originkey' => self::REFERENCE_KEY . (int) $slot->questionbankentryid,
+                    'questionslot' => (int) $slot->slot,
+                    'questionversion' => (int) $slot->version,
+                ];
             }
         }
-        if ($entries === []) {
+        return $this->solutions($questions);
+    }
+
+    /**
+     * The model solutions of questions as gallery items.
+     *
+     * @param \stdClass[] $questions Objects with questionid, originkey, questionslot and questionversion.
+     * @return \stdClass[] The items of those that have a solution.
+     */
+    private function solutions(array $questions): array {
+        global $DB;
+
+        if ($questions === []) {
             return [];
         }
-        [$insql, $params] = $DB->get_in_or_equal(array_keys($entries));
+        [$insql, $params] = $DB->get_in_or_equal(array_column($questions, 'questionid'));
         $maps = $DB->get_records_select_menu('qtype_vimipad_options', "questionid $insql", $params, '', 'questionid, referencemap');
 
         // A model solution is the teacher's work, never a learner's, so it names nobody.
-        return $this->normalise_entries(array_map(
-            static fn(int $questionid, string $key): \stdClass => (object) [
-                'mapjson' => (string) ($maps[$questionid] ?? ''), 'authorname' => '', 'originkey' => $key,
-            ],
-            array_keys($entries),
-            $entries
-        ));
+        return $this->normalise_entries(array_map(static function (\stdClass $question) use ($maps): \stdClass {
+            $question->mapjson = (string) ($maps[$question->questionid] ?? '');
+            $question->authorname = '';
+            return $question;
+        }, $questions));
     }
 
     /**
@@ -252,7 +319,7 @@ class qtype_source implements source_interface {
             } catch (\Exception $e) {
                 continue;
             }
-            foreach ($slots[(int) $attempt->uniqueid] as $slot) {
+            foreach ($slots[(int) $attempt->uniqueid] as $slot => $version) {
                 $mapjson = $quba->get_question_attempt($slot)->get_last_qt_var('answer');
                 if ($mapjson === null || trim((string) $mapjson) === '') {
                     continue;
@@ -266,6 +333,8 @@ class qtype_source implements source_interface {
                     // and a lazy fetch would otherwise shift every later id onto
                     // a different learner's map.
                     'originkey' => self::SUBMISSION_KEY . (int) $attempt->id . '_' . (int) $slot,
+                    'questionslot' => (int) $slot,
+                    'questionversion' => $version,
                 ];
             }
         }
@@ -358,7 +427,7 @@ class qtype_source implements source_interface {
      * The slots with a ViMi Pad question of these attempts, as they were attempted.
      *
      * @param int[] $usageids The question usages of the attempts.
-     * @return array<int,int[]> The slots for each question usage.
+     * @return array<int,array<int,int>> For each question usage the versions of the questions by slot.
      */
     private function vimipad_slots(array $usageids): array {
         global $DB;
@@ -369,15 +438,16 @@ class qtype_source implements source_interface {
         [$insql, $params] = $DB->get_in_or_equal($usageids);
         $slots = [];
         $rows = $DB->get_records_sql(
-            "SELECT qa.id, qa.questionusageid, qa.slot
+            "SELECT qa.id, qa.questionusageid, qa.slot, qv.version
                FROM {question_attempts} qa
                JOIN {question} q ON q.id = qa.questionid
+          LEFT JOIN {question_versions} qv ON qv.questionid = q.id
               WHERE q.qtype = 'vimipad' AND qa.questionusageid $insql
            ORDER BY qa.slot",
             $params
         );
         foreach ($rows as $row) {
-            $slots[(int) $row->questionusageid][] = (int) $row->slot;
+            $slots[(int) $row->questionusageid][(int) $row->slot] = (int) $row->version;
         }
         return $slots;
     }
@@ -410,6 +480,8 @@ class qtype_source implements source_interface {
             // Provenance must survive normalisation: without it the privacy API
             // cannot find, export or remove a learner's materialised answer.
             $item->sourceuserid = isset($entry->sourceuserid) ? (int) $entry->sourceuserid : null;
+            $item->questionslot = $entry->questionslot;
+            $item->questionversion = $entry->questionversion;
             $items[] = $item;
         }
         return $items;

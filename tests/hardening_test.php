@@ -182,6 +182,21 @@ final class hardening_test extends \advanced_testcase {
         $this->assertCount(1, $items);
         $item = reset($items);
         $this->assertSame(sha1($valid), $item->contenthash);
+        $this->assertSame(['bad.json'], vimigallery_rejected_uploads($context));
+
+        // A map keeps its place and its comments when its file has become unreadable, and
+        // goes when the file does.
+        $this->setAdminUser();
+        \mod_vimigallery\local\comment_service::post($cm, (int) $item->id, 2, 'Good');
+        $fs->get_file($context->id, 'mod_vimigallery', 'source', 0, '/', 'good.json')->delete();
+        $fs->create_file_from_string($base + ['filename' => 'good.json'], '{"nodes":[{}]}');
+        $this->assertSame(1, vimigallery_rebuild_items($module->id, $context));
+        $this->assertEquals([$item->id => $item], $DB->get_records('vimigallery_item', ['galleryid' => $module->id]));
+        $this->assertSame(1, $DB->count_records('vimigallery_comment', ['itemid' => $item->id]));
+        $fs->get_file($context->id, 'mod_vimigallery', 'source', 0, '/', 'good.json')->delete();
+        $this->assertSame(0, vimigallery_rebuild_items($module->id, $context));
+        $this->assertSame(0, $DB->count_records('vimigallery_item', ['galleryid' => $module->id]));
+        $this->assertSame(0, $DB->count_records('vimigallery_comment', ['itemid' => $item->id]));
     }
 
     /**

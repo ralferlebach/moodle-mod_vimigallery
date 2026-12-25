@@ -232,9 +232,31 @@ class mod_vimigallery_mod_form extends moodleform_mod {
      * @return array The errors, keyed by element name.
      */
     public function validation($data, $files) {
+        global $USER;
+
         $errors = parent::validation($data, $files);
         if (($data['sourcemode'] ?? '') === 'working' && ($data['sourcetype'] ?? '') === 'qtype') {
             $errors['sourcemode'] = get_string('error:workingonlyvimipad', 'mod_vimigallery');
+        }
+        // Say so now instead of leaving files out later without a word.
+        if (($data['sourcetype'] ?? 'upload') === 'upload' && !empty($data['vimijson'])) {
+            $names = [];
+            foreach (file_get_all_files_in_draftarea((int) $data['vimijson']) as $draft) {
+                $file = get_file_storage()->get_file(
+                    \context_user::instance($USER->id)->id,
+                    'user',
+                    'draft',
+                    (int) $data['vimijson'],
+                    $draft->filepath,
+                    $draft->filename
+                );
+                if ($file && !vimigallery_is_map_file($file)) {
+                    $names[] = $draft->filename;
+                }
+            }
+            if ($names !== []) {
+                $errors['vimijson'] = get_string('error:nomapfiles', 'mod_vimigallery', s(implode(', ', $names)));
+            }
         }
         return $errors;
     }

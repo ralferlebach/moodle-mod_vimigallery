@@ -246,6 +246,15 @@ final class pages_test extends \advanced_testcase {
         $this->act(['action' => 'nonsense', 'item' => $c]);
         $this->assertSame([$b, $c, $a], $order());
 
+        // A file that is not shown is named here.
+        $this->assertStringNotContainsString('These files cannot be shown', $page);
+        get_file_storage()->create_file_from_string([
+            'contextid' => \context_module::instance($this->gallery->cmid)->id, 'component' => 'mod_vimigallery',
+            'filearea' => 'source', 'itemid' => 0, 'filepath' => '/', 'filename' => 'Broken old.json',
+        ], '[1]');
+        $page = $this->open('arrange.php', ['id' => $this->gallery->cmid]);
+        $this->assertStringContainsString('ViMi Pad map: Broken old.json', $page);
+
         // Without the key of the session nothing happens.
         $this->refused('invalidsesskey', 'arrange.php', [
             'id' => $this->gallery->cmid, 'action' => 'hide', 'item' => $a, 'sesskey' => 'wrong',

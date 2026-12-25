@@ -147,6 +147,10 @@ class renderer extends plugin_renderer_base {
         if ($gallery->show_authors() && $item->authorname !== '') {
             $slidebody .= html_writer::div(s($item->authorname), 'vimigallery-author font-weight-bold mb-1');
         }
+        $question = gallery::question_label($item);
+        if ($question !== '') {
+            $slidebody .= html_writer::div($question, 'vimigallery-question text-muted small mb-1');
+        }
         if ($gallery->shows_working_state()) {
             $slidebody .= html_writer::div(
                 get_string('workingstate', 'mod_vimigallery'),
@@ -262,10 +266,13 @@ class renderer extends plugin_renderer_base {
         $options = ['' => get_string('choosemap', 'mod_vimigallery')];
         $index = 1;
         foreach ($items as $item) {
-            $options[(string) $item->id] = $item->authorname !== ''
-                ? s($item->authorname)
-                : get_string('mapn', 'mod_vimigallery', $index);
+            $name = $item->authorname !== '' ? s($item->authorname) : get_string('mapn', 'mod_vimigallery', $index);
+            $question = gallery::question_label($item);
+            $options[(string) $item->id] = $name . ($question === '' ? '' : " · $question");
             $index++;
+        }
+        foreach ($compare->get_references() as $id => $item) {
+            $options[(string) $id] = get_string('modelsolution', 'mod_vimigallery') . ' · ' . gallery::question_label($item);
         }
         $leftid = $compare->get_left() ? (string) $compare->get_left()->id : '';
         $rightid = $compare->get_right() ? (string) $compare->get_right()->id : '';

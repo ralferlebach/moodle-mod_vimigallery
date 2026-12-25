@@ -89,7 +89,7 @@ class arrange_page {
      * Print the page.
      */
     public function render(): void {
-        global $DB, $OUTPUT, $PAGE;
+        global $CFG, $DB, $OUTPUT, $PAGE;
 
         $this->output = $PAGE->get_renderer('mod_vimigallery');
 
@@ -116,6 +116,18 @@ class arrange_page {
                 ),
                 'mb-3'
             );
+        }
+
+        // The form refuses such files, but a restored gallery can still have some.
+        if ($this->gallery->sourcetype === 'upload') {
+            require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+            $rejected = vimigallery_rejected_uploads(\context_module::instance($this->cm->id));
+            if ($rejected !== []) {
+                echo $OUTPUT->notification(
+                    get_string('error:nomapfiles', 'mod_vimigallery', s(implode(', ', $rejected))),
+                    \core\output\notification::NOTIFY_WARNING
+                );
+            }
         }
 
         $page = new gallery($this->cm);
@@ -178,7 +190,12 @@ class arrange_page {
             s($author !== '' ? $author : $item->profile),
             ['class' => 'vimigallery-arrange-label']
         );
-        $meta = html_writer::tag('span', s($item->profile), ['class' => 'text-muted small ml-2']);
+        $question = gallery::question_label($item);
+        $meta = html_writer::tag(
+            'span',
+            s($item->profile) . ($question === '' ? '' : " · $question"),
+            ['class' => 'text-muted small ml-2']
+        );
         $controls = html_writer::tag('span', "$vis $up $down", ['class' => 'vimigallery-arrange-controls float-right']);
 
         $rowclass = 'vimigallery-arrange-item list-group-item' . ($item->visible ? '' : ' dimmed_text');

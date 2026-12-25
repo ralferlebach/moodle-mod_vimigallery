@@ -45,7 +45,8 @@ interface source_interface {
      *
      * Each returned item is an stdClass with at least: `mapjson` (string),
      * `profile` (string), `authorname` (string), `sortorder` (int),
-     * `visible` (int) and a stable `id` (int|string) unique within the source.
+     * `visible` (int) and a stable `id` (int|string) unique within the source. Maps
+     * from a quiz also have `questionslot` and `questionversion` (int).
      *
      * @param int|null $userid The viewer, or null for the current user.
      * @return \stdClass[] The visible maps, in display order.

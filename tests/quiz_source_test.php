@@ -348,4 +348,118 @@ final class quiz_source_test extends \advanced_testcase {
         $this->assertSame(['inside'], array_values($this->shown('submissions', (int) $tutor->id)));
         $this->assertCount(2, $this->shown('submissions'));
     }
+
+    /**
+     * The page to compare maps, for the current user.
+     *
+     * @param \stdClass $gallery The gallery.
+     * @param string $left The map on the left.
+     * @param string $right The map on the right.
+     * @return output\compare
+     */
+    private function comparison(\stdClass $gallery, string $left = '', string $right = ''): output\compare {
+        return new output\compare(get_fast_modinfo($this->course->id)->get_cm($gallery->cmid), $left, $right);
+    }
+
+    /**
+     * Next to an answer belongs the solution of the version that was answered, also for
+     * a question drawn at random. A new version changes neither old answers nor their
+     * solution, nor what has been said about them.
+     */
+    public function test_an_old_answer_has_its_own_solution(): void {
+        global $DB, $PAGE;
+        $gen = $this->getDataGenerator();
+        $learner = (int) $gen->create_and_enrol($this->course, 'student')->id;
+        $later = (int) $gen->create_and_enrol($this->course, 'student')->id;
+        $teacher = $gen->create_and_enrol($this->course, 'teacher');
+        $question = $this->question('solution A');
+        quiz_add_quiz_question($question->id, $this->quiz);
+        $old = 'qa' . $this->attempt($learner, [1 => ['answer' => self::map('answer A')]])->get_attemptid() . '_1';
+        $gallery = $gen->create_module('vimigallery', [
+            'course' => $this->course->id, 'sourcetype' => 'qtype', 'qtypesource' => $this->quiz->cmid,
+            'sourcemode' => 'submissions', 'freshness' => 'static', 'allowcomments' => 1, 'enablecompare' => 1,
+        ]);
+        $cm = get_coursemodule_from_id('vimigallery', $gallery->cmid);
+        $item = $DB->get_record('vimigallery_item', ['galleryid' => $gallery->id], '*', MUST_EXIST);
+        $this->assertSame([$old, '1', '1'], [$item->sourcekey, $item->questionslot, $item->questionversion]);
+        comment_service::post($cm, (int) $item->id, 2, 'About A');
+
+        $new = $this->edit($question, 'solution B');
+        $key = 'qa' . $this->attempt($later, [1 => ['answer' => self::map('answer B')]])->get_attemptid() . '_1';
+        vimigallery_rebuild_items($gallery->id, \context_module::instance($gallery->cmid));
+        $items = $DB->get_records('vimigallery_item', ['galleryid' => $gallery->id], '', 'sourcekey, id, mapjson, questionversion');
+        $this->assertEqualsCanonicalizing([$old, $key], array_keys($items));
+        $this->assertSame([$item->id, $item->mapjson, '1'], [
+            $items[$old]->id, $items[$old]->mapjson, $items[$old]->questionversion,
+        ]);
+        $this->assertSame('2', $items[$key]->questionversion);
+        $this->assertSame(1, $DB->count_records('vimigallery_comment', ['itemid' => $item->id]));
+        $this->assertSame(['solution B'], array_values($this->shown('reference')));
+
+        $this->setUser($teacher);
+        $label = fn(\stdClass $map): string => json_decode($map->mapjson)->nodes[0]->label;
+        $compare = $this->comparison($gallery, (string) $item->id, 'qv' . $question->id);
+        $this->assertSame(
+            ['qv' . $question->id => 'solution A', 'qv' . $new->id => 'solution B'],
+            array_map($label, $compare->get_references())
+        );
+        $this->assertSame(['answer A', 'solution A'], [$label($compare->get_left()), $label($compare->get_right())]);
+        $PAGE->set_url('/mod/vimigallery/compare.php');
+        $page = $PAGE->get_renderer('mod_vimigallery')->render($compare);
+        $this->assertStringContainsString('Model solution · Question 1, version 1<', $page);
+        $this->assertStringContainsString('Map 1 · Question 1, version 1<', $page);
+        $this->assertStringContainsString('Model solution · Question 1, version 2<', $page);
+        // Nothing but the comparison has the solutions.
+        $this->assertSame(2, $DB->count_records('vimigallery_item', ['galleryid' => $gallery->id]));
+        foreach ([$learner, $gen->create_and_enrol($this->course, 'editingteacher')->id] as $number => $userid) {
+            $this->setUser($userid);
+            try {
+                external\get_item::execute((int) $gallery->cmid, 'qv' . $question->id);
+                $this->fail('A solution for viewer ' . $number);
+            } catch (\moodle_exception $e) {
+                $this->assertSame('invaliditem', $e->errorcode);
+            }
+        }
+
+        // Learners do not get a solution, also not by its id.
+        $this->setUser($learner);
+        $compare = $this->comparison($gallery, 'qv' . $question->id, 'qv' . $new->id);
+        $this->assertSame([[], null, null], [$compare->get_references(), $compare->get_left(), $compare->get_right()]);
+        $this->assertStringNotContainsString('Model solution', $PAGE->get_renderer('mod_vimigallery')->render($compare));
+    }
+
+    /**
+     * What came up at random has its solution as well. Previews, unfinished attempts and
+     * galleries that show something else have none.
+     */
+    public function test_solutions_of_what_was_attempted(): void {
+        global $DB;
+        $learner = (int) $this->getDataGenerator()->create_and_enrol($this->course, 'student')->id;
+        $drawn = $this->question('by chance');
+        $this->add_random();
+        $attempt = $this->attempt($learner, [1 => ['answer' => self::map('answer')]]);
+        $source = new qtype_source((int) $this->quiz->cmid, 'submissions');
+        $this->assertSame(['qv' . $drawn->id], array_column($source->attempted_references(), 'id'));
+        $this->assertSame([], $source->attempted_references($learner));
+
+        $settings = ['course' => $this->course->id, 'sourcetype' => 'qtype', 'qtypesource' => $this->quiz->cmid];
+        foreach (['submissions' => 1, 'reference' => 0] as $mode => $count) {
+            foreach (['live', 'static'] as $freshness) {
+                $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+                    'sourcemode' => $mode, 'freshness' => $freshness,
+                ]);
+                $this->assertCount($count, $this->comparison($gallery)->get_references(), "$mode $freshness");
+            }
+        }
+        foreach ([['preview' => 1], ['preview' => 0, 'state' => 'inprogress']] as $change) {
+            $DB->update_record('quiz_attempts', (object) (['id' => $attempt->get_attemptid()] + $change));
+            $this->assertSame([], $source->attempted_references());
+        }
+        $DB->set_field('quiz_attempts', 'state', 'finished', []);
+        $this->assertCount(1, $source->attempted_references());
+        $DB->set_field('course_modules', 'visible', 0, ['id' => $this->quiz->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertCount(1, $source->attempted_references());
+        $this->assertSame([], (new qtype_source(0, 'submissions'))->attempted_references());
+    }
 }

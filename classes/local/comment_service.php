@@ -37,6 +37,43 @@ class comment_service {
      * @return \stdClass The stored comment record.
      */
     public static function post(\stdClass $cm, int $itemid, int $userid, string $content): \stdClass {
+        global $CFG, $DB;
+
+        $content = \core_text::substr(trim($content), 0, self::MAX_LENGTH);
+        if ($content === '') {
+            throw new \moodle_exception('emptycomment', 'mod_vimigallery');
+        }
+
+        // Under the lock of the gallery: a refresh may be taking the map away just now.
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        $record = vimigallery_exclusively(
+            (int) $cm->instance,
+            static fn(): ?\stdClass => self::store($cm, $itemid, $userid, $content)
+        );
+        if ($record === null) {
+            throw new \moodle_exception('invaliditem', 'mod_vimigallery');
+        }
+
+        // Refresh completion for the author.
+        $course = get_course($cm->course);
+        $completion = new \completion_info($course);
+        if ($completion->is_enabled($cm)) {
+            $completion->update_state($cm, COMPLETION_UNKNOWN, $userid);
+        }
+
+        return $record;
+    }
+
+    /**
+     * Check that a map can be commented on and store the comment.
+     *
+     * @param \stdClass $cm The gallery course module.
+     * @param int $itemid The map (vimigallery_item) id.
+     * @param int $userid The author.
+     * @param string $content The comment text.
+     * @return \stdClass|null The stored comment record, or null if this map takes no comments.
+     */
+    private static function store(\stdClass $cm, int $itemid, int $userid, string $content): ?\stdClass {
         global $DB;
 
         // The item must belong to this gallery and be one the reader can see:
@@ -48,11 +85,7 @@ class comment_service {
             'visible' => 1,
         ]);
         if (!$item || !(new \mod_vimigallery\output\gallery(\cm_info::create($cm)))->may_open($item, $userid)) {
-            throw new \moodle_exception('invaliditem', 'mod_vimigallery');
-        }
-        $content = \core_text::substr(trim($content), 0, self::MAX_LENGTH);
-        if ($content === '') {
-            throw new \moodle_exception('emptycomment', 'mod_vimigallery');
+            return null;
         }
 
         $now = time();
@@ -66,14 +99,6 @@ class comment_service {
             'timemodified' => $now,
         ];
         $record->id = $DB->insert_record('vimigallery_comment', $record);
-
-        // Refresh completion for the author.
-        $course = get_course($cm->course);
-        $completion = new \completion_info($course);
-        if ($completion->is_enabled($cm)) {
-            $completion->update_state($cm, COMPLETION_UNKNOWN, $userid);
-        }
-
         return $record;
     }
 

@@ -305,7 +305,8 @@ final class source_limit_test extends \advanced_testcase {
         $this->add('datafield', 1, 2000);
 
         // These locks exclude everybody, the same process included.
-        $CFG->lock_factory = '\\core\\lock\\db_record_lock_factory';
+        require_once(__DIR__ . '/fixtures/impatient_lock_factory.php');
+        $CFG->lock_factory = fixtures\impatient_lock_factory::class;
         $lock = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items')->get_lock((string) $id, 0);
         try {
             vimigallery_rebuild_items($id, $context);

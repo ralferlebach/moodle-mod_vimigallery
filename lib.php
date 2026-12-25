@@ -363,6 +363,11 @@ function vimigallery_write_items(int $galleryid, context_module $context, bool $
     $missing = array_map('strval', array_diff(array_keys($known), array_column($entries, 'sourcekey')));
     $source = $gallery->freshness === 'live' ? null : vimigallery_make_source($gallery);
     $kept = $source === null || $missing === [] ? [] : $source->withheld($missing, (int) $USER->id);
+    if ($gallery->sourcetype === 'upload') {
+        // A file that cannot be read any more is no reason to throw away what people
+        // have written about the map it used to hold.
+        $kept = array_values(array_intersect($missing, vimigallery_upload_keys(vimigallery_rejected_uploads($context))));
+    }
     foreach (array_diff($missing, $kept) as $key) {
         $gone[] = $known[$key];
         unset($known[$key]);
@@ -386,6 +391,8 @@ function vimigallery_write_items(int $galleryid, context_module $context, bool $
             'authorname' => $entry['authorname'],
             'contenthash' => sha1($entry['mapjson']),
             'sourceuserid' => $entry['sourceuserid'] ?? null,
+            'questionslot' => $entry['questionslot'] ?? null,
+            'questionversion' => $entry['questionversion'] ?? null,
         ];
         $itemid = $known[$entry['sourcekey']] ?? null;
         if ($itemid !== null) {
@@ -430,6 +437,8 @@ function vimigallery_collect_entries($gallery, context_module $context) {
                     'mapjson' => $sourceitem->mapjson,
                     'authorname' => $sourceitem->authorname,
                     'sourceuserid' => $sourceitem->sourceuserid ?? null,
+                    'questionslot' => $sourceitem->questionslot ?? null,
+                    'questionversion' => $sourceitem->questionversion ?? null,
                     // The source item id is already a stable origin identity
                     // (attempt+slot, snapshot, record), so it doubles as the key
                     // that carries comments across a rebuild.
@@ -457,19 +466,11 @@ function vimigallery_collect_entries($gallery, context_module $context) {
 function vimigallery_upload_entries(context_module $context) {
     $entries = [];
     // Upload source (default): one frozen item per stored JSON file.
-    $fs = get_file_storage();
-    $files = $fs->get_area_files($context->id, 'mod_vimigallery', 'source', 0, 'filename', false);
-    foreach ($files as $file) {
-        if ($file->get_filesize() > \mod_vimipad\api\value::MAX_BYTES) {
+    foreach (vimigallery_uploads($context) as $file) {
+        if (!vimigallery_is_map_file($file)) {
             continue;
         }
         $content = $file->get_content();
-        // Uploaded files are teacher-supplied but still arbitrary input, so
-        // they must satisfy the public ViMi Pad map policy before they are
-        // materialised and later handed to the editor or the scorer.
-        if (!\mod_vimipad\api\value::is_valid($content)) {
-            continue;
-        }
         $decoded = json_decode($content, true);
         $profile = isset($decoded['profile']) && is_string($decoded['profile'])
             ? $decoded['profile'] : 'conceptmap';
@@ -484,11 +485,63 @@ function vimigallery_upload_entries(context_module $context) {
             // An uploaded file keeps its identity through its stored name, so a
             // comment stays with the same file across a rebuild even when two
             // uploads happen to hold identical maps.
-            'sourcekey' => 'upload:' . $file->get_filename(),
+            'sourcekey' => vimigallery_upload_keys([$file->get_filename()])[0],
         ];
     }
 
     return $entries;
+}
+
+/**
+ * The files uploaded to a gallery.
+ *
+ * @param context_module $context The gallery context.
+ * @return stored_file[] The files by name.
+ */
+function vimigallery_uploads(context_module $context): array {
+    return get_file_storage()->get_area_files($context->id, 'mod_vimigallery', 'source', 0, 'filename', false);
+}
+
+/**
+ * Whether a file holds a map that a gallery can show.
+ *
+ * Uploads are teacher-supplied but still arbitrary input. They must satisfy the public
+ * ViMi Pad map policy before they are stored as maps and later handed to the editor or
+ * the scorer. The size comes first, so that a huge file is not even read.
+ *
+ * @param stored_file $file The file.
+ * @return bool
+ */
+function vimigallery_is_map_file(stored_file $file): bool {
+    return $file->get_filesize() <= \mod_vimipad\api\value::MAX_BYTES
+        && \mod_vimipad\api\value::is_valid($file->get_content());
+}
+
+/**
+ * The names of the uploaded files that hold no map and are therefore not shown.
+ *
+ * The form refuses such files. They can still come from a restore, or from a time when
+ * the rules were others.
+ *
+ * @param context_module $context The gallery context.
+ * @return string[] The names.
+ */
+function vimigallery_rejected_uploads(context_module $context): array {
+    $rejected = array_filter(
+        vimigallery_uploads($context),
+        static fn(stored_file $file): bool => !vimigallery_is_map_file($file)
+    );
+    return array_values(array_map(static fn(stored_file $file): string => $file->get_filename(), $rejected));
+}
+
+/**
+ * The identities of the maps from files with these names.
+ *
+ * @param string[] $filenames The names.
+ * @return string[] The keys, in the same order.
+ */
+function vimigallery_upload_keys(array $filenames): array {
+    return array_map(static fn(string $name): string => 'upload:' . $name, $filenames);
 }
 
 /**

@@ -202,5 +202,18 @@ function xmldb_vimigallery_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122401, 'vimigallery');
     }
 
+    if ($oldversion < 2026122402) {
+        // Which question of the quiz a map belongs to, and in which version. Copies made
+        // before get it with their next refresh.
+        $table = new xmldb_table('vimigallery_item');
+        foreach (['questionslot' => 'sourcekey', 'questionversion' => 'questionslot'] as $name => $previous) {
+            $field = new xmldb_field($name, XMLDB_TYPE_INTEGER, '10', null, null, null, null, $previous);
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_mod_savepoint(true, 2026122402, 'vimigallery');
+    }
+
     return true;
 }
