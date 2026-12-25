@@ -66,18 +66,18 @@ class backup_vimigallery_activity_structure_step extends backup_activity_structu
         // backup taken without user information. Uploaded items are teacher
         // content and are always included.
         if ($userinfo) {
-            $item->set_source_table('vimigallery_item', ['galleryid' => backup::VAR_PARENTID]);
+            $item->set_source_table('vimigallery_item', ['galleryid' => backup::VAR_PARENTID], 'id ASC');
         } else {
             $item->set_source_sql(
-                "SELECT * FROM {vimigallery_item} WHERE galleryid = ? AND sourcetype = ?",
+                "SELECT * FROM {vimigallery_item} WHERE galleryid = ? AND sourcetype = ? ORDER BY id",
                 ['galleryid' => backup::VAR_PARENTID, 'sourcetype' => backup_helper::is_sqlparam('upload')]
             );
         }
 
         if ($userinfo) {
-            $contributor->set_source_table('vimigallery_item_user', ['itemid' => backup::VAR_PARENTID]);
+            $contributor->set_source_table('vimigallery_item_user', ['itemid' => backup::VAR_PARENTID], 'id ASC');
             $contributor->annotate_ids('user', 'userid');
-            $comment->set_source_table('vimigallery_comment', ['itemid' => backup::VAR_PARENTID]);
+            $comment->set_source_table('vimigallery_comment', ['itemid' => backup::VAR_PARENTID], 'id ASC');
             $comment->annotate_ids('user', 'userid');
         }
 

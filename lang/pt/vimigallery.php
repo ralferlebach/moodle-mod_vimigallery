@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Os comentários não estão ativados para esta ga
 $string['compare'] = 'Comparar';
 $string['compareleft'] = 'Esquerda';
 $string['compareright'] = 'Direita';
+$string['comparesolution'] = 'Comparar com a solução modelo: {$a}';
 $string['completioncomments'] = 'O estudante deve publicar comentários:';
 $string['completioncommentsgroup'] = 'Exigir comentários';
 $string['completiondetail:comments'] = 'Publique pelo menos {$a} comentário(s)';

@@ -124,43 +124,80 @@ class qtype_source implements source_interface {
     }
 
     /**
-     * The model solutions that belong to the finished attempts at this quiz.
+     * The model solutions that belong to these answers.
      *
      * An attempt was made with one version of a question. Whatever has become of the
-     * question since, only the solution of that version fits it. So there is one for
-     * each version that was attempted, also for questions that came up at random or are
-     * no longer in the quiz. Only graders get them; they are never stored.
+     * question since, only the solution of that version fits the answer. Which one it was
+     * is read from the attempt: two questions drawn at random can stand at the same place
+     * and have the same version number, and one question can stand at several places.
      *
+     * Only graders of the quiz get solutions, and only of attempts that the quiz lets them
+     * see, by the same rules as the answers themselves. They are never stored. An answer
+     * whose attempt, question or solution is gone has none, and gets no other instead.
+     *
+     * @param string[] $keys The identities of the answers.
      * @param int|null $userid The viewer, or null for the current user.
-     * @return \stdClass[] The solutions as items, by slot and version.
+     * @return \stdClass[] The solutions as items, by place and version. In addition to the usual, each has
+     *     its `answers` (which of the keys it belongs to), `questionname` and `questionslots` (int[]).
      */
-    public function attempted_references(?int $userid = null): array {
+    public function attempted_references(array $keys, ?int $userid = null): array {
         global $DB, $USER;
 
         $userid = $userid ?? (int) $USER->id;
         $cm = $this->open_quiz($userid);
-        if ($cm === null || !has_capability('mod/quiz:grade', \context_module::instance($cm->id), $userid)) {
+        $context = $cm === null ? null : \context_module::instance($cm->id);
+        if ($cm === null || !has_capability('mod/quiz:grade', $context, $userid)) {
             return [];
         }
+        $attemptids = [];
+        foreach ($keys as $key) {
+            if (preg_match('/^' . self::SUBMISSION_KEY . '(\d+)_\d+$/', $key, $match)) {
+                $attemptids[(int) $match[1]] = (int) $match[1];
+            }
+        }
+        if ($attemptids === []) {
+            return [];
+        }
+        $filter = $this->attempt_filter($cm, $context, $userid);
+        [$insql, $params] = $DB->get_in_or_equal(array_values($attemptids), SQL_PARAMS_NAMED, 'attempt');
         $rows = $DB->get_records_sql(
-            "SELECT qv.questionid, qv.version, MIN(qa.slot) AS slot
+            "SELECT qa.id, a.id AS attemptid, qa.slot, qa.questionid, q.name, qv.version
                FROM {quiz_attempts} a
                JOIN {question_attempts} qa ON qa.questionusageid = a.uniqueid
                JOIN {question} q ON q.id = qa.questionid AND q.qtype = 'vimipad'
                JOIN {question_versions} qv ON qv.questionid = q.id
-              WHERE a.quiz = :quizid AND a.preview = 0 AND a.state = 'finished'
-           GROUP BY qv.questionid, qv.version
-           ORDER BY slot, qv.version, qv.questionid",
-            ['quizid' => $cm->instance],
-            0,
-            self::MAX_ITEMS
+              WHERE a.id $insql AND a.id IN (SELECT id FROM {quiz_attempts} WHERE " . implode(' AND ', $filter->where) . ")
+           ORDER BY qa.slot, qv.version, qa.questionid, a.id",
+            $params + $filter->params
         );
-        return $this->solutions(array_map(static fn(\stdClass $row): \stdClass => (object) [
-            'questionid' => (int) $row->questionid,
-            'originkey' => self::VERSION_KEY . (int) $row->questionid,
-            'questionslot' => (int) $row->slot,
-            'questionversion' => (int) $row->version,
-        ], $rows));
+        $wanted = array_flip($keys);
+        $questions = [];
+        foreach ($rows as $row) {
+            $key = self::SUBMISSION_KEY . "{$row->attemptid}_{$row->slot}";
+            if (!isset($wanted[$key])) {
+                continue;
+            }
+            $questions[$row->questionid] ??= (object) [
+                'questionid' => (int) $row->questionid,
+                'originkey' => self::VERSION_KEY . (int) $row->questionid,
+                'questionslot' => (int) $row->slot,
+                'questionversion' => (int) $row->version,
+                'questionname' => $row->name,
+                'questionslots' => [],
+                'answers' => [],
+            ];
+            $questions[$row->questionid]->questionslots[(int) $row->slot] = (int) $row->slot;
+            $questions[$row->questionid]->answers[] = $key;
+        }
+        $references = $this->solutions(array_values($questions));
+        $details = array_column($questions, null, 'originkey');
+        foreach ($references as $reference) {
+            $question = $details[$reference->id];
+            $reference->questionname = $question->questionname;
+            $reference->questionslots = array_values($question->questionslots);
+            $reference->answers = $question->answers;
+        }
+        return $references;
     }
 
     /**

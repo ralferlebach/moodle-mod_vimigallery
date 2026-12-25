@@ -225,20 +225,33 @@ class gallery implements renderable {
     }
 
     /**
-     * The model solutions to compare the answers from a quiz with.
+     * The model solutions of the questions that these maps answer.
      *
      * They are read from the quiz at every view and only for its graders, whether the
      * gallery itself is live or holds copies. See {@see qtype_source::attempted_references()}.
      *
-     * @return \stdClass[] The solutions as items.
+     * @param \stdClass[] $items Maps of this gallery that this viewer sees.
+     * @return \stdClass[] The solutions as items. Their `answers` are ids of the maps.
      */
-    public function get_references(): array {
+    public function get_references(array $items): array {
         global $CFG;
 
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
         $source = $this->instance->sourcemode === qtype_source::MODE_SUBMISSIONS
             ? vimigallery_make_source($this->instance) : null;
-        return $source instanceof qtype_source ? $source->attempted_references() : [];
+        if (!$source instanceof qtype_source) {
+            return [];
+        }
+        // A copy has a number of its own and says where it comes from.
+        $ids = [];
+        foreach ($items as $item) {
+            $ids[(string) ($item->sourcekey ?? $item->id)] = (string) $item->id;
+        }
+        $references = $source->attempted_references(array_map('strval', array_keys($ids)));
+        foreach ($references as $reference) {
+            $reference->answers = array_map(static fn(string $key): string => $ids[$key], $reference->answers);
+        }
+        return $references;
     }
 
     /**
@@ -252,7 +265,8 @@ class gallery implements renderable {
             return '';
         }
         return get_string('questionversion', 'mod_vimigallery', (object) [
-            'question' => (int) $item->questionslot, 'version' => (int) $item->questionversion,
+            'question' => implode(' + ', $item->questionslots ?? [(int) $item->questionslot]),
+            'version' => (int) $item->questionversion,
         ]);
     }
 

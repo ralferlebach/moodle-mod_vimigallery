@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Kommentarer är inte aktiverade för detta galler
 $string['compare'] = 'Jämför';
 $string['compareleft'] = 'Vänster';
 $string['compareright'] = 'Höger';
+$string['comparesolution'] = 'Jämför med modellösningen: {$a}';
 $string['completioncomments'] = 'Deltagaren måste skriva kommentarer:';
 $string['completioncommentsgroup'] = 'Kräv kommentarer';
 $string['completiondetail:comments'] = 'Skriv minst {$a} kommentar(er)';

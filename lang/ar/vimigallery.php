@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'التعليقات غير مفعّلة لهذا �
 $string['compare'] = 'مقارنة';
 $string['compareleft'] = 'يسار';
 $string['compareright'] = 'يمين';
+$string['comparesolution'] = 'قارن مع الحل النموذجي: {$a}';
 $string['completioncomments'] = 'يجب على المتعلم نشر تعليقات:';
 $string['completioncommentsgroup'] = 'اشتراط التعليقات';
 $string['completiondetail:comments'] = 'انشر {$a} تعليق على الأقل';

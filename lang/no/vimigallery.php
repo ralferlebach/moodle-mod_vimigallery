@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Kommentarer er ikke aktivert for dette galleriet.
 $string['compare'] = 'Sammenlign';
 $string['compareleft'] = 'Venstre';
 $string['compareright'] = 'Høyre';
+$string['comparesolution'] = 'Sammenlign med modelløsningen: {$a}';
 $string['completioncomments'] = 'Deltakeren må skrive kommentarer:';
 $string['completioncommentsgroup'] = 'Krev kommentarer';
 $string['completiondetail:comments'] = 'Skriv minst {$a} kommentar(er)';

@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Kommentarer er ikke aktiveret for dette galleri.'
 $string['compare'] = 'Sammenlign';
 $string['compareleft'] = 'Venstre';
 $string['compareright'] = 'Højre';
+$string['comparesolution'] = 'Sammenlign med modelløsningen: {$a}';
 $string['completioncomments'] = 'Den studerende skal skrive kommentarer:';
 $string['completioncommentsgroup'] = 'Kræv kommentarer';
 $string['completiondetail:comments'] = 'Skriv mindst {$a} kommentar(er)';

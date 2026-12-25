@@ -33,6 +33,9 @@ require_once($CFG->dirroot . '/mod/quiz/locallib.php');
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\source\qtype_source
+ * @covers     \mod_vimigallery\output\compare
+ * @covers     \mod_vimigallery\output\gallery
+ * @covers     \mod_vimigallery\output\renderer
  * @covers     \vimigallery_write_items
  */
 final class quiz_source_test extends \advanced_testcase {
@@ -118,9 +121,10 @@ final class quiz_source_test extends \advanced_testcase {
      *
      * @param int $userid Who.
      * @param array $answers The answer for each slot.
+     * @param int[] $drawn The questions that come up at the places filled at random, by slot, or [] for any.
      * @return \mod_quiz\quiz_attempt
      */
-    private function attempt(int $userid, array $answers): \mod_quiz\quiz_attempt {
+    private function attempt(int $userid, array $answers, array $drawn = []): \mod_quiz\quiz_attempt {
         global $DB;
         \mod_quiz\quiz_settings::create($this->quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
         $settings = \mod_quiz\quiz_settings::create($this->quiz->id, $userid);
@@ -128,7 +132,7 @@ final class quiz_source_test extends \advanced_testcase {
         $quba->set_preferred_behaviour('deferredfeedback');
         $number = 1 + $DB->count_records('quiz_attempts', ['quiz' => $this->quiz->id, 'userid' => $userid]);
         $attempt = quiz_create_attempt($settings, $number, false, time(), false, $userid);
-        quiz_start_new_attempt($settings, $quba, $attempt, $number, time());
+        quiz_start_new_attempt($settings, $quba, $attempt, $number, time(), $drawn);
         quiz_attempt_save_started($settings, $quba, $attempt);
         $attempt = \mod_quiz\quiz_attempt::create($attempt->id);
         $attempt->process_submitted_actions(time(), false, $answers);
@@ -406,9 +410,28 @@ final class quiz_source_test extends \advanced_testcase {
         $this->assertSame(['answer A', 'solution A'], [$label($compare->get_left()), $label($compare->get_right())]);
         $PAGE->set_url('/mod/vimigallery/compare.php');
         $page = $PAGE->get_renderer('mod_vimigallery')->render($compare);
-        $this->assertStringContainsString('Model solution · Question 1, version 1<', $page);
-        $this->assertStringContainsString('Map 1 · Question 1, version 1<', $page);
-        $this->assertStringContainsString('Model solution · Question 1, version 2<', $page);
+        // Both versions have the same name, so their numbers tell them apart.
+        $name = $question->name;
+        foreach (
+            [
+                "Model solution · Question 1, version 1 · $name ({$question->id})<",
+                "Map 1 · Question 1, version 1 · $name ({$question->id})<",
+                "Model solution · Question 1, version 2 · $name ({$new->id})<",
+                "Map 2 · Question 1, version 2 · $name ({$new->id})<",
+            ] as $text
+        ) {
+            $this->assertStringContainsString($text, $page);
+        }
+        $this->assertSame('solution A', $label($compare->get_solution($compare->get_left())));
+        $this->assertNull($compare->get_solution($compare->get_right()));
+        $this->assertStringNotContainsString('vimigallery-compare-solution', $page);
+        // Chosen without its solution, or with that of another version, an answer has a link to its own.
+        foreach (['', 'qv' . $new->id] as $right) {
+            $page = $PAGE->get_renderer('mod_vimigallery')
+                ->render($this->comparison($gallery, (string) $item->id, $right));
+            $this->assertStringContainsString("left={$item->id}&amp;right=qv{$question->id}\"", $page);
+            $this->assertStringNotContainsString("right=qv{$new->id}\"", $page);
+        }
         // Nothing but the comparison has the solutions.
         $this->assertSame(2, $DB->count_records('vimigallery_item', ['galleryid' => $gallery->id]));
         foreach ([$learner, $gen->create_and_enrol($this->course, 'editingteacher')->id] as $number => $userid) {
@@ -439,8 +462,13 @@ final class quiz_source_test extends \advanced_testcase {
         $this->add_random();
         $attempt = $this->attempt($learner, [1 => ['answer' => self::map('answer')]]);
         $source = new qtype_source((int) $this->quiz->cmid, 'submissions');
-        $this->assertSame(['qv' . $drawn->id], array_column($source->attempted_references(), 'id'));
-        $this->assertSame([], $source->attempted_references($learner));
+        $key = 'qa' . $attempt->get_attemptid() . '_1';
+        $this->assertSame(['qv' . $drawn->id], array_column($source->attempted_references([$key]), 'id'));
+        $this->assertSame([], $source->attempted_references([$key], $learner));
+        // Only an answer has a solution, and only one that has been given.
+        foreach ([[], ['qa0_1'], ['qa' . $attempt->get_attemptid() . '_2'], ['7', "x$key", "{$key}x", 'qe1', "vp1"]] as $none) {
+            $this->assertSame([], $source->attempted_references($none));
+        }
 
         $settings = ['course' => $this->course->id, 'sourcetype' => 'qtype', 'qtypesource' => $this->quiz->cmid];
         foreach (['submissions' => 1, 'reference' => 0] as $mode => $count) {
@@ -453,13 +481,199 @@ final class quiz_source_test extends \advanced_testcase {
         }
         foreach ([['preview' => 1], ['preview' => 0, 'state' => 'inprogress']] as $change) {
             $DB->update_record('quiz_attempts', (object) (['id' => $attempt->get_attemptid()] + $change));
-            $this->assertSame([], $source->attempted_references());
+            $this->assertSame([], $source->attempted_references([$key]));
         }
         $DB->set_field('quiz_attempts', 'state', 'finished', []);
-        $this->assertCount(1, $source->attempted_references());
+        $this->assertCount(1, $source->attempted_references([$key]));
         $DB->set_field('course_modules', 'visible', 0, ['id' => $this->quiz->cmid]);
         rebuild_course_cache($this->course->id, true);
-        $this->assertCount(1, $source->attempted_references());
-        $this->assertSame([], (new qtype_source(0, 'submissions'))->attempted_references());
+        $this->assertCount(1, $source->attempted_references([$key]));
+        $this->assertSame([], (new qtype_source(0, 'submissions'))->attempted_references([$key]));
+    }
+
+    /**
+     * The gallery of the answers, live or as copies.
+     *
+     * @param string $freshness Whether it is live or static.
+     * @return \stdClass The gallery.
+     */
+    private function answers(string $freshness): \stdClass {
+        return $this->getDataGenerator()->create_module('vimigallery', [
+            'course' => $this->course->id, 'sourcetype' => 'qtype', 'qtypesource' => $this->quiz->cmid,
+            'sourcemode' => 'submissions', 'freshness' => $freshness, 'allowcomments' => 1, 'enablecompare' => 1,
+        ]);
+    }
+
+    /**
+     * Every answer in a gallery with the solution that the comparison offers for it.
+     *
+     * @param \stdClass $gallery The gallery.
+     * @return array<string,?string> The labels of the solutions by those of the answers, sorted.
+     */
+    private function pairs(\stdClass $gallery): array {
+        $label = fn(?\stdClass $map): ?string => $map === null ? null : json_decode($map->mapjson)->nodes[0]->label;
+        $pairs = [];
+        foreach ((new output\gallery(get_fast_modinfo($this->course->id)->get_cm($gallery->cmid)))->get_items() as $item) {
+            $compare = $this->comparison($gallery, (string) $item->id);
+            $pairs[$label($item)] = $label($compare->get_solution($compare->get_left()));
+        }
+        ksort($pairs);
+        return $pairs;
+    }
+
+    /**
+     * Two questions can come up at the same place, both in their first version, and one can
+     * come up at two places. It is the question that says which solution belongs to an
+     * answer. If that is gone, there is none, and no other takes its place.
+     */
+    public function test_the_question_decides_not_its_place(): void {
+        global $DB, $PAGE;
+        $gen = $this->getDataGenerator();
+        $people = [];
+        foreach (['one', 'two', 'three'] as $name) {
+            $people[$name] = (int) $gen->create_and_enrol($this->course, 'student')->id;
+        }
+        $a = $this->question('solution A');
+        $b = $this->question('solution B');
+        $DB->set_field('question', 'name', 'Water & ice', ['id' => $a->id]);
+        $this->add_random();
+        $this->attempt($people['one'], [1 => ['answer' => self::map('one on A')]], [1 => $a->id]);
+        $this->attempt($people['two'], [1 => ['answer' => self::map('two on B')]], [1 => $b->id]);
+        // The quiz is made anew, with one of the questions at another place.
+        $structure = fn() => \mod_quiz\quiz_settings::create($this->quiz->id)->get_structure();
+        $DB->set_field('quiz_attempts', 'preview', 1);
+        $structure()->remove_slot(1);
+        quiz_add_quiz_question($b->id, $this->quiz);
+        quiz_add_quiz_question($a->id, $this->quiz);
+        $DB->set_field('quiz_attempts', 'preview', 0);
+        $this->attempt($people['three'], [
+            1 => ['answer' => self::map('three on B')], 2 => ['answer' => self::map('three on A')],
+        ]);
+        $right = [
+            'one on A' => 'solution A', 'three on A' => 'solution A', 'three on B' => 'solution B', 'two on B' => 'solution B',
+        ];
+        $galleries = ['live' => $this->answers('live'), 'static' => $this->answers('static')];
+        $first = $DB->get_records('vimigallery_item', ['galleryid' => $galleries['static']->id], 'id', '*');
+        $this->assertCount(4, $first);
+        $cm = get_coursemodule_from_id('vimigallery', $galleries['static']->cmid);
+        comment_service::post($cm, (int) array_key_first($first), 2, 'Well done');
+        $stored = fn(): string => json_encode(array_map(fn(string $table): array => $DB->get_records($table, null, 'id'), [
+            'vimigallery', 'vimigallery_item', 'vimigallery_item_user', 'vimigallery_comment', 'quiz_attempts',
+            'question_attempts', 'question', 'question_versions', 'qtype_vimipad_options',
+        ]));
+        $before = $stored();
+        $this->setUser($gen->create_and_enrol($this->course, 'teacher'));
+        $PAGE->set_url('/mod/vimigallery/compare.php');
+        foreach ($galleries as $kind => $gallery) {
+            $this->assertSame($right, $this->pairs($gallery), $kind);
+            $compare = $this->comparison($gallery);
+            $this->assertSame(['qv' . $a->id, 'qv' . $b->id], array_keys($compare->get_references()));
+            $page = $PAGE->get_renderer('mod_vimigallery')->render($compare);
+            // The label names all places and the question, as text.
+            $this->assertStringContainsString('>Model solution · Question 1 + 2, version 1 · Water &amp; ice<', $page);
+            $this->assertStringContainsString(' · Question 1, version 1 · Water &amp; ice<', $page);
+            $this->assertStringContainsString(' · Question 2, version 1 · Water &amp; ice<', $page);
+        }
+        // Out of the quiz, a question still belongs to what was answered.
+        $this->assertSame($before, $stored());
+        $DB->set_field('quiz_attempts', 'preview', 1);
+        $structure()->remove_slot(2);
+        $structure()->remove_slot(1);
+        $DB->set_field('quiz_attempts', 'preview', 0);
+        $this->assertSame([], $this->shown('reference', 2));
+        foreach ($galleries as $kind => $gallery) {
+            $this->assertSame($right, $this->pairs($gallery), "$kind, not in the quiz any more");
+        }
+        // Without its solution, or itself gone, it has none.
+        $DB->set_field('qtype_vimipad_options', 'referencemap', '', ['questionid' => $a->id]);
+        $left = ['one on A' => null, 'three on A' => null, 'three on B' => 'solution B', 'two on B' => 'solution B'];
+        foreach ($galleries as $kind => $gallery) {
+            $this->assertSame($left, $this->pairs($gallery), "$kind, without a solution");
+        }
+        $DB->delete_records('question_versions', ['questionid' => $b->id]);
+        $this->assertSame([], $this->comparison($galleries['static'])->get_references());
+        $this->assertSame(array_fill_keys(array_keys($right), null), $this->pairs($galleries['static']));
+        $this->assertEquals($first, $DB->get_records('vimigallery_item', ['galleryid' => $galleries['static']->id], 'id', '*'));
+        $this->assertSame(1, $DB->count_records('vimigallery_comment'));
+    }
+
+    /**
+     * Solutions follow the rules for the answers they belong to. Whoever grades one of two
+     * separate groups does not get the question that only the other one was asked, neither
+     * in a list nor by its id, whether the gallery is live or holds copies of all answers.
+     */
+    public function test_solutions_stay_in_the_group(): void {
+        global $DB, $PAGE;
+        $gen = $this->getDataGenerator();
+        $questions = [];
+        $people = [];
+        $answers = [];
+        $this->add_random();
+        foreach (['north', 'south'] as $name) {
+            $questions[$name] = $this->question("solution $name");
+            $DB->set_field('question', 'name', "Secret of the $name", ['id' => $questions[$name]->id]);
+            $group = $gen->create_group(['courseid' => $this->course->id]);
+            $people[$name] = $gen->create_and_enrol($this->course, 'teacher');
+            $learner = $gen->create_and_enrol($this->course, 'student');
+            groups_add_member($group->id, $people[$name]->id);
+            groups_add_member($group->id, $learner->id);
+            $attempt = $this->attempt(
+                (int) $learner->id,
+                [1 => ['answer' => self::map("answer $name")]],
+                [1 => $questions[$name]->id]
+            );
+            $answers[$name] = 'qa' . $attempt->get_attemptid() . '_1';
+        }
+        $galleries = ['live' => $this->answers('live'), 'static' => $this->answers('static')];
+        $DB->set_field('course_modules', 'groupmode', SEPARATEGROUPS, ['id' => $this->quiz->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $source = new qtype_source((int) $this->quiz->cmid, 'submissions');
+        $PAGE->set_url('/mod/vimigallery/compare.php');
+        $copies = $DB->get_records_menu('vimigallery_item', ['galleryid' => $galleries['static']->id], '', 'sourcekey, id');
+        $before = $DB->get_records('vimigallery_item', null, 'id');
+        foreach (['north' => 'south', 'south' => 'north'] as $mine => $other) {
+            $this->setUser($people[$mine]);
+            $ownid = 'qv' . $questions[$mine]->id;
+            $otherid = 'qv' . $questions[$other]->id;
+            $this->assertSame([$ownid], array_column($source->attempted_references(array_values($answers)), 'id'));
+            $this->assertSame([], $source->attempted_references([$answers[$other]]));
+            foreach ($galleries as $kind => $gallery) {
+                $answer = $kind === 'live' ? $answers[$other] : (string) $copies[$answers[$other]];
+                $compare = $this->comparison($gallery, $answer, $otherid);
+                $this->assertSame([$ownid], array_keys($compare->get_references()), $kind);
+                $this->assertNull($compare->get_right(), $kind);
+                // The copy of the answer was put on show by whoever made the gallery. Its solution was not.
+                $this->assertSame($kind === 'static', $compare->get_left() !== null);
+                if ($compare->get_left() !== null) {
+                    $this->assertNull($compare->get_solution($compare->get_left()));
+                }
+                $page = $PAGE->get_renderer('mod_vimigallery')->render($compare);
+                foreach ([$otherid, "solution $other", "Secret of the $other"] as $leak) {
+                    $this->assertStringNotContainsString($leak, $page, $kind);
+                }
+                $this->assertStringContainsString("Secret of the $mine", $page);
+                try {
+                    external\get_item::execute((int) $gallery->cmid, $otherid);
+                    $this->fail('A solution by its id.');
+                } catch (\moodle_exception $e) {
+                    $this->assertSame('invaliditem', $e->errorcode);
+                }
+            }
+        }
+        // With access to all groups all of them are there, without the right to grade none.
+        $context = \context_module::instance($this->quiz->cmid);
+        $role = $DB->get_field('role', 'id', ['shortname' => 'teacher']);
+        assign_capability('moodle/site:accessallgroups', CAP_ALLOW, $role, $context, true);
+        $this->assertCount(2, $source->attempted_references(array_values($answers)));
+        assign_capability('mod/quiz:grade', CAP_PROHIBIT, $role, $context, true);
+        $this->assertSame([], $source->attempted_references(array_values($answers)));
+        $this->assertSame([], $this->comparison($galleries['static'])->get_references());
+        assign_capability('mod/quiz:grade', CAP_ALLOW, $role, $context, true);
+        // Nor is there anything of a quiz that this person cannot open.
+        $DB->set_field('course_modules', 'visible', 0, ['id' => $this->quiz->cmid]);
+        assign_capability('moodle/course:viewhiddenactivities', CAP_PROHIBIT, $role, $context, true);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertSame([], $source->attempted_references(array_values($answers)));
+        $this->assertEquals($before, $DB->get_records('vimigallery_item', null, 'id'));
     }
 }

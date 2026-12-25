@@ -40,6 +40,7 @@ $string['commentsdisabled'] = '이 갤러리에서는 댓글이 활성화되어 
 $string['compare'] = '비교';
 $string['compareleft'] = '왼쪽';
 $string['compareright'] = '오른쪽';
+$string['comparesolution'] = '모범 해답과 비교: {$a}';
 $string['completioncomments'] = '학습자가 댓글을 작성해야 합니다:';
 $string['completioncommentsgroup'] = '댓글 요구';
 $string['completiondetail:comments'] = '댓글을 {$a}개 이상 작성';

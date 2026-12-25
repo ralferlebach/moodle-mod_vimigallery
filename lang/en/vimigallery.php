@@ -37,6 +37,7 @@ $string['commentsdisabled'] = 'Comments are not enabled for this gallery.';
 $string['compare'] = 'Compare';
 $string['compareleft'] = 'Left';
 $string['compareright'] = 'Right';
+$string['comparesolution'] = 'Compare with the model solution: {$a}';
 $string['completioncomments'] = 'Learner must post comments:';
 $string['completioncommentsgroup'] = 'Require comments';
 $string['completiondetail:comments'] = 'Post at least {$a} comment(s)';

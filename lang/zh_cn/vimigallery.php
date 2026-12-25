@@ -40,6 +40,7 @@ $string['commentsdisabled'] = '此画廊未启用评论。';
 $string['compare'] = '比较';
 $string['compareleft'] = '左';
 $string['compareright'] = '右';
+$string['comparesolution'] = '与参考答案比较：{$a}';
 $string['completioncomments'] = '学员必须发表评论：';
 $string['completioncommentsgroup'] = '要求评论';
 $string['completiondetail:comments'] = '至少发表 {$a} 条评论';

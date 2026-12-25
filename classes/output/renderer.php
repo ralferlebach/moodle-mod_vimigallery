@@ -268,17 +268,21 @@ class renderer extends plugin_renderer_base {
         foreach ($items as $item) {
             $name = $item->authorname !== '' ? s($item->authorname) : get_string('mapn', 'mod_vimigallery', $index);
             $question = gallery::question_label($item);
-            $options[(string) $item->id] = $name . ($question === '' ? '' : " · $question");
+            $solution = $compare->get_solution($item);
+            $options[(string) $item->id] = $name . ($question === '' ? '' : " · $question")
+                . ($solution === null ? '' : ' · ' . $compare->question_name($solution));
             $index++;
         }
         foreach ($compare->get_references() as $id => $item) {
-            $options[(string) $id] = get_string('modelsolution', 'mod_vimigallery') . ' · ' . gallery::question_label($item);
+            $options[(string) $id] = get_string('modelsolution', 'mod_vimigallery') . ' · ' . gallery::question_label($item)
+                . ' · ' . $compare->question_name($item);
         }
         $leftid = $compare->get_left() ? (string) $compare->get_left()->id : '';
         $rightid = $compare->get_right() ? (string) $compare->get_right()->id : '';
 
         $selectors = $this->render_limit($compare->is_limited())
-            . $this->render_compare_selectors($compare, $options, $leftid, $rightid);
+            . $this->render_compare_selectors($compare, $options, $leftid, $rightid)
+            . $this->render_solution_links($compare, $options);
 
         // Nothing selected yet: just the selectors.
         if ($compare->get_left() === null || $compare->get_right() === null) {
@@ -393,6 +397,32 @@ class renderer extends plugin_renderer_base {
         $grid = html_writer::div($panes, 'row vimigallery-compare-grid');
 
         return [$formconfigs, $grid];
+    }
+
+    /**
+     * Links from the chosen answers to the solutions that belong to them.
+     *
+     * @param compare $compare The comparison.
+     * @param string[] $labels The names of the maps by id, as HTML.
+     * @return string HTML.
+     */
+    protected function render_solution_links(compare $compare, array $labels): string {
+        $links = '';
+        $sides = array_filter([$compare->get_left(), $compare->get_right()]);
+        foreach ($sides as $item) {
+            $solution = $compare->get_solution($item);
+            if ($solution === null || in_array($solution->id, array_column($sides, 'id'), true)) {
+                continue;
+            }
+            $label = $labels[(string) $item->id] ?? get_string('map', 'mod_vimigallery');
+            $links .= html_writer::div(html_writer::link(
+                new moodle_url('/mod/vimigallery/compare.php', [
+                    'id' => $compare->cmid(), 'left' => $item->id, 'right' => $solution->id,
+                ]),
+                get_string('comparesolution', 'mod_vimigallery', $label)
+            ), 'vimigallery-compare-solution mb-2');
+        }
+        return $links;
     }
 
     /**

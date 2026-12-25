@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Los comentarios no están activados para esta gal
 $string['compare'] = 'Comparar';
 $string['compareleft'] = 'Izquierda';
 $string['compareright'] = 'Derecha';
+$string['comparesolution'] = 'Comparar con la solución modelo: {$a}';
 $string['completioncomments'] = 'El estudiante debe publicar comentarios:';
 $string['completioncommentsgroup'] = 'Exigir comentarios';
 $string['completiondetail:comments'] = 'Publica al menos {$a} comentario(s)';

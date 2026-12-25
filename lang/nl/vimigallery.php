@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Opmerkingen zijn niet ingeschakeld voor deze gale
 $string['compare'] = 'Vergelijken';
 $string['compareleft'] = 'Links';
 $string['compareright'] = 'Rechts';
+$string['comparesolution'] = 'Vergelijken met de modeloplossing: {$a}';
 $string['completioncomments'] = 'Deelnemer moet opmerkingen plaatsen:';
 $string['completioncommentsgroup'] = 'Opmerkingen vereisen';
 $string['completiondetail:comments'] = 'Plaats ten minste {$a} opmerking(en)';

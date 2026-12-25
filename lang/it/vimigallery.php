@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'I commenti non sono attivati per questa galleria.
 $string['compare'] = 'Confronta';
 $string['compareleft'] = 'Sinistra';
 $string['compareright'] = 'Destra';
+$string['comparesolution'] = 'Confronta con la soluzione modello: {$a}';
 $string['completioncomments'] = 'Lo studente deve pubblicare commenti:';
 $string['completioncommentsgroup'] = 'Richiedi commenti';
 $string['completiondetail:comments'] = 'Pubblica almeno {$a} commento/i';

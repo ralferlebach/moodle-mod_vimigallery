@@ -2,6 +2,23 @@
 
 
 
+## 1.1.0-dev, build 2026122501
+
+### Security
+- Graders get the model solutions of those answers only that the quiz lets them see, with
+  separate groups and groupings as for the answers themselves.
+
+### Changed
+- The comparison pairs an answer with the solution of the very question that was answered,
+  not by its place and version, which two questions drawn at random can share. Both carry
+  the name of the question, and an answer has a link to its solution. Where question or
+  solution are gone there is none. (#13)
+- A backup keeps the order of maps and comments on every database.
+
+### Build and tests
+- No known vulnerability of any level in the packages for testing. parse5 is at 8.1.1, so
+  that no exception is left. Findings of a lower level are named in the log. (#10)
+
 ## 1.1.0-dev, build 2026122402
 
 ### Changed

@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'このギャラリーではコメントが有効�
 $string['compare'] = '比較';
 $string['compareleft'] = '左';
 $string['compareright'] = '右';
+$string['comparesolution'] = '模範解答と比較する：{$a}';
 $string['completioncomments'] = '受講者はコメントを投稿する必要があります:';
 $string['completioncommentsgroup'] = 'コメントを必須にする';
 $string['completiondetail:comments'] = '少なくとも {$a} 件のコメントを投稿する';

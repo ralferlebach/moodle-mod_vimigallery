@@ -45,6 +45,9 @@ class compare implements renderable {
     /** @var \stdClass[] The model solutions this person may compare the maps with, by id. */
     protected array $references;
 
+    /** @var array<string,string> The id of the solution that belongs to an answer, by the id of the answer. */
+    protected array $solutions = [];
+
     /** @var bool Whether the selectors do not offer all maps. */
     protected bool $limited;
 
@@ -61,9 +64,18 @@ class compare implements renderable {
         $this->instance = $gallery->instance;
         $this->items = $gallery->get_outline();
         $this->limited = $gallery->is_limited();
-        $this->references = array_column($gallery->get_references(), null, 'id');
-        $this->left = $leftid === '' ? null : $this->references[$leftid] ?? $gallery->get_item($leftid);
-        $this->right = $rightid === '' ? null : $this->references[$rightid] ?? $gallery->get_item($rightid);
+        $left = $leftid === '' ? null : $gallery->get_item($leftid);
+        $right = $rightid === '' ? null : $gallery->get_item($rightid);
+        $this->references = array_column(
+            $gallery->get_references(array_filter([...$this->items, $left, $right])),
+            null,
+            'id'
+        );
+        foreach ($this->references as $id => $reference) {
+            $this->solutions += array_fill_keys($reference->answers, (string) $id);
+        }
+        $this->left = $left ?? $this->references[$leftid] ?? null;
+        $this->right = $right ?? $this->references[$rightid] ?? null;
     }
 
     /**
@@ -82,6 +94,28 @@ class compare implements renderable {
      */
     public function get_references(): array {
         return $this->references;
+    }
+
+    /**
+     * The model solution of the very question that a map answers.
+     *
+     * @param \stdClass $item A map of the gallery.
+     * @return \stdClass|null The solution, or null if there is none or this person may not see it.
+     */
+    public function get_solution(\stdClass $item): ?\stdClass {
+        return $this->references[$this->solutions[(string) $item->id] ?? ''] ?? null;
+    }
+
+    /**
+     * What tells one question from another: its name, and its number where names are the same.
+     *
+     * @param \stdClass $reference A model solution.
+     * @return string HTML.
+     */
+    public function question_name(\stdClass $reference): string {
+        $names = array_count_values(array_column($this->references, 'questionname'));
+        $number = $names[$reference->questionname] > 1 ? ' (' . substr($reference->id, 2) . ')' : '';
+        return format_string($reference->questionname, true, ['context' => \context_module::instance($this->cm->id)]) . $number;
     }
 
     /**

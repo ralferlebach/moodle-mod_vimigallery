@@ -40,6 +40,7 @@ $string['commentsdisabled'] = 'Коментарі не ввімкнено для
 $string['compare'] = 'Порівняти';
 $string['compareleft'] = 'Ліворуч';
 $string['compareright'] = 'Праворуч';
+$string['comparesolution'] = 'Порівняти зі зразковим розв’язком: {$a}';
 $string['completioncomments'] = 'Студент має залишити коментарі:';
 $string['completioncommentsgroup'] = 'Вимагати коментарі';
 $string['completiondetail:comments'] = 'Залишіть щонайменше {$a} коментар(ів)';

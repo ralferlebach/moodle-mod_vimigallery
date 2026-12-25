@@ -37,6 +37,7 @@ $string['commentsdisabled'] = 'Kommentare sind für diese Galerie nicht aktivier
 $string['compare'] = 'Vergleichen';
 $string['compareleft'] = 'Links';
 $string['compareright'] = 'Rechts';
+$string['comparesolution'] = 'Mit der Musterlösung vergleichen: {$a}';
 $string['completioncomments'] = 'Lernende müssen Kommentare schreiben:';
 $string['completioncommentsgroup'] = 'Kommentare verlangen';
 $string['completiondetail:comments'] = 'Mindestens {$a} Kommentar(e) schreiben';
