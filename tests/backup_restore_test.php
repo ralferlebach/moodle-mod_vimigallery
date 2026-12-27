@@ -97,9 +97,10 @@ final class backup_restore_test extends \advanced_testcase {
      *
      * @param \stdClass $course The course.
      * @param string $without An activity to leave out, as name and course module id: data_12.
+     * @param bool $old Whether the backup is one from before it said whose work a map is.
      * @return int The new course id.
      */
-    private function roundtrip(\stdClass $course, string $without = ''): int {
+    private function roundtrip(\stdClass $course, string $without = '', bool $old = false): int {
         global $CFG, $USER;
         require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
         require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
@@ -124,6 +125,14 @@ final class backup_restore_test extends \advanced_testcase {
         $backupid = $bc->get_backupid();
         $bc->execute_plan();
         $bc->destroy();
+        if ($old) {
+            $files = glob(make_backup_temp_directory($backupid) . '/activities/vimigallery_*/vimigallery.xml');
+            $this->assertNotEmpty($files);
+            foreach ($files as $file) {
+                file_put_contents($file, preg_replace('~<learnerwork>.</learnerwork>~', '', file_get_contents($file), -1, $count));
+                $this->assertGreaterThan(0, $count);
+            }
+        }
 
         // Restore into a fresh course.
         $newcourseid = restore_dbops::create_new_course(
@@ -337,6 +346,17 @@ final class backup_restore_test extends \advanced_testcase {
             }
         }
 
+        // The next refresh says whose work it is as well. The first look must not depend on that.
+        $learnerwork = ['vp' => 1, 'df' => 1, 'qe' => 0, 'qa' => 1, 'qt' => 0];
+        foreach ([$course->id, $this->roundtrip($course, '', true)] as $courseid) {
+            $this->assertEquals($learnerwork, $DB->get_records_sql_menu(
+                'SELECT g.name, i.learnerwork
+                   FROM {vimigallery_item} i
+                   JOIN {vimigallery} g ON g.id = i.galleryid
+                  WHERE g.course = ?',
+                [$courseid]
+            ));
+        }
         $newcourseid = $this->roundtrip($course);
         foreach (array_keys($sources) as $kind) {
             $gallery = $DB->get_record('vimigallery', ['course' => $newcourseid, 'name' => $kind], '*', MUST_EXIST);

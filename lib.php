@@ -437,12 +437,7 @@ function vimigallery_write_items(int $galleryid, context_module $context, bool $
         unset($known[$key]);
     }
 
-    if ($gone !== []) {
-        [$insql, $params] = $DB->get_in_or_equal($gone);
-        $DB->delete_records_select('vimigallery_comment', "itemid $insql", $params);
-        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $params);
-        $DB->delete_records_select('vimigallery_item', "id $insql", $params);
-    }
+    \mod_vimigallery\local\course_reset::delete_items($gone);
     $place = 0;
     foreach ($known as $itemid) {
         $DB->set_field('vimigallery_item', 'sortorder', $place++, ['id' => $itemid]);
@@ -457,6 +452,7 @@ function vimigallery_write_items(int $galleryid, context_module $context, bool $
             'sourceuserid' => $entry['sourceuserid'] ?? null,
             'questionslot' => $entry['questionslot'] ?? null,
             'questionversion' => $entry['questionversion'] ?? null,
+            'learnerwork' => (int) $entry['learnerwork'],
         ];
         $itemid = $known[$entry['sourcekey']] ?? null;
         if ($itemid !== null) {
@@ -492,6 +488,8 @@ function vimigallery_collect_entries($gallery, context_module $context) {
     $entries = [];
     $source = vimigallery_make_source($gallery);
     if ($source !== null) {
+        // Model solutions are the teacher's. All else in an activity is made by learners.
+        $learnerwork = $gallery->sourcemode !== 'reference' || !in_array($gallery->sourcetype, ['vimipad', 'qtype'], true);
         // Activity sources: materialise for static/snapshot; live keeps no items.
         if ($gallery->freshness !== 'live') {
             foreach ($source->get_items() as $sourceitem) {
@@ -508,6 +506,7 @@ function vimigallery_collect_entries($gallery, context_module $context) {
                     // that carries comments across a rebuild.
                     'sourcekey' => (string) $sourceitem->id,
                     'contributors' => $sourceitem->contributors ?? [],
+                    'learnerwork' => $learnerwork,
                 ];
             }
         }
@@ -550,6 +549,7 @@ function vimigallery_upload_entries(context_module $context) {
             // comment stays with the same file across a rebuild even when two
             // uploads happen to hold identical maps.
             'sourcekey' => vimigallery_upload_keys([$file->get_filename()])[0],
+            'learnerwork' => false,
         ];
     }
 

@@ -16,6 +16,10 @@
 
 namespace mod_vimigallery;
 
+use core_privacy\local\request\approved_contextlist;
+use mod_vimigallery\local\comment_service;
+use mod_vimigallery\privacy\provider;
+
 /**
  * Tests for the next round of a course, settings from a backup, and what a course page costs.
  *
@@ -40,6 +44,7 @@ final class lifecycle_test extends \advanced_testcase {
         foreach (['Teacher' => null, 'Learner' => $user->id, 'Group' => null] as $author => $owner) {
             $itemid = $DB->insert_record('vimigallery_item', (object) [
                 'galleryid' => $gallery->id, 'mapjson' => '{"nodes":[]}', 'authorname' => $author, 'sourceuserid' => $owner,
+                'learnerwork' => (int) ($author !== 'Teacher'),
             ]);
             if ($author === 'Group') {
                 $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $itemid, 'userid' => $user->id]);
@@ -91,6 +96,93 @@ final class lifecycle_test extends \advanced_testcase {
         $this->assertCount(2, $reset($defaults));
         $this->assertSame([['Teacher'], 0], $left($gallery));
         $this->assertSame([$all, 3], $left($other));
+    }
+
+    /**
+     * Whose work a copy is does not depend on the people linked to it. After all of them have
+     * been forgotten, the copies of joint maps still go, and model solutions still stay.
+     */
+    public function test_reset_after_people_were_forgotten(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/lib.php');
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $map = '{"nodes":[],"relations":[]}';
+        $pad = $gen->create_module('vimipad', ['course' => $course->id]);
+        $DB->set_field('vimipad', 'referencemapjson', $map, ['id' => $pad->id]);
+        $group = $gen->create_group(['courseid' => $course->id]);
+        $people = [];
+        foreach (['Ada', 'Ben', 'Cem'] as $name) {
+            $people[$name] = $gen->create_and_enrol($course, 'student', ['firstname' => $name]);
+        }
+        // Ada has handed in alone, Ben and Cem as a group, and there is one map for all.
+        foreach (
+            [
+                [['userid' => $people['Ada']->id], ['Ada']], [['groupid' => $group->id], ['Ben', 'Cem']], [[], ['Ada', 'Ben']],
+            ] as [$owner, $authors]
+        ) {
+            $id = $DB->insert_record('vimipad_workspace', (object) ($owner + [
+                'vimipadid' => $pad->id, 'currentrevision' => 1, 'locked' => 1, 'timecreated' => 1, 'timemodified' => 1,
+            ]));
+            foreach ($authors as $number => $author) {
+                $DB->insert_record('vimipad_operation', (object) [
+                    'workspaceid' => $id, 'revision' => $number + 1, 'baserevision' => $number, 'userid' => $people[$author]->id,
+                    'operationtype' => 'node_create', 'payloadjson' => '{}', 'timecreated' => 1,
+                ]);
+            }
+            $snapshot = $DB->insert_record('vimipad_snapshot', (object) [
+                'workspaceid' => $id, 'revision' => 1, 'snapshotjson' => $map, 'status' => 1, 'timecreated' => 1,
+            ]);
+            $DB->set_field('vimipad_workspace', 'submittedsnapshotid', $snapshot, ['id' => $id]);
+        }
+
+        $galleries = [];
+        foreach (['reference' => 1, 'submissions' => 3, 'working' => 1] as $mode => $number) {
+            $gallery = $gen->create_module('vimigallery', [
+                'course' => $course->id, 'sourcetype' => 'vimipad', 'vimipadsource' => $pad->cmid, 'sourcemode' => $mode,
+                'freshness' => 'static', 'allowcomments' => 1,
+            ]);
+            $galleries[$mode] = $gallery;
+            $items = $DB->get_records('vimigallery_item', ['galleryid' => $gallery->id]);
+            $this->assertCount($number, $items, $mode);
+            foreach ($items as $item) {
+                $this->assertSame((int) ($mode !== 'reference'), (int) $item->learnerwork);
+                comment_service::post(
+                    get_coursemodule_from_id('vimigallery', $gallery->cmid),
+                    (int) $item->id,
+                    (int) get_admin()->id,
+                    'Look at this'
+                );
+            }
+        }
+        $links = fn(): int => $DB->count_records('vimigallery_item_user');
+        // Two for the group, and two for the map that all share.
+        $this->assertSame(4, $links());
+        $contexts = array_map(static fn($gallery): int => \context_module::instance($gallery->cmid)->id, $galleries);
+        foreach ($people as $person) {
+            provider::delete_data_for_user(new approved_contextlist($person, 'mod_vimigallery', array_values($contexts)));
+        }
+        $this->assertSame(0, $links());
+        $left = fn(): array => array_map(static fn(\stdClass $gallery): array => [
+            $DB->count_records('vimigallery_item', ['galleryid' => $gallery->id]),
+            $DB->count_records('vimigallery_comment', ['galleryid' => $gallery->id]),
+        ], $galleries);
+        // Ada's own map went with her, and the comment on it as well. The others are joint work.
+        $this->assertSame([1, 1], $left()['reference']);
+        $this->assertSame([2, 2], $left()['submissions']);
+
+        foreach ([1, 2] as $time) {
+            reset_course_userdata((object) [
+                'id' => $course->id, 'reset_end_date' => 0, 'reset_end_date_old' => 0, 'reset_vimigallery_copies' => 1,
+            ]);
+            $this->assertSame(['reference' => [1, 1], 'submissions' => [0, 0], 'working' => [0, 0]], $left());
+        }
+        // The activity itself was not reset, so the next refresh brings the maps back.
+        vimigallery_rebuild_items($galleries['submissions']->id, \context::instance_by_id($contexts['submissions']));
+        $this->assertSame([3, 0], $left()['submissions']);
     }
 
     /**

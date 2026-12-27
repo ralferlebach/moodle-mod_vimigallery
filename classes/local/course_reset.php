@@ -43,7 +43,8 @@ class course_reset {
         }
         if (!empty($data->reset_vimigallery_copies)) {
             foreach ($galleryids as $galleryid) {
-                self::delete_copies((int) $galleryid);
+                // Not while somebody refreshes the gallery.
+                vimigallery_exclusively((int) $galleryid, static fn() => self::delete_copies((int) $galleryid));
             }
             $done[] = 'reset:copies';
         }
@@ -57,23 +58,31 @@ class course_reset {
     /**
      * Delete the stored copies of maps that learners have made, with the comments on them.
      *
-     * A map of one person names its owner, that of a group its contributors. A map with
-     * neither is a teacher's. That there is no owner proves nothing by itself.
+     * Each map says itself whose work it is. The people linked to it do not tell: these
+     * links go when somebody asks to be forgotten, and the map of a group stays.
      *
      * @param int $galleryid The gallery.
      */
     public static function delete_copies(int $galleryid): void {
         global $DB;
 
-        $itemids = $DB->get_fieldset_sql(
-            "SELECT DISTINCT i.id
-               FROM {vimigallery_item} i
-          LEFT JOIN {vimigallery_item_user} iu ON iu.itemid = i.id
-              WHERE i.galleryid = :galleryid
-                    AND (i.sourceuserid IS NOT NULL OR iu.id IS NOT NULL)",
-            ['galleryid' => $galleryid]
-        );
-        // What refers to an item goes first, so no row is left pointing at a deleted one.
+        self::delete_items($DB->get_fieldset_select(
+            'vimigallery_item',
+            'id',
+            'galleryid = ? AND learnerwork = 1',
+            [$galleryid]
+        ));
+    }
+
+    /**
+     * Delete stored maps and what refers to them.
+     *
+     * @param int[] $itemids The maps.
+     */
+    public static function delete_items(array $itemids): void {
+        global $DB;
+
+        // What refers to a map goes first, so no row is left pointing at a deleted one.
         $DB->delete_records_list('vimigallery_comment', 'itemid', $itemids);
         $DB->delete_records_list('vimigallery_item_user', 'itemid', $itemids);
         $DB->delete_records_list('vimigallery_item', 'id', $itemids);

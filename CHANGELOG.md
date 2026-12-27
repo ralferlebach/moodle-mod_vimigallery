@@ -2,6 +2,20 @@
 
 
 
+## 1.1.0-dev, build 2026122701
+
+### Fixed
+- Resetting a course deletes the stored copies of learners' maps also when the people linked
+  to them have been forgotten. Each stored map now says whose work it is. The upgrade and the
+  restoring of older backups work that out from where the map came from. Uploaded maps and
+  model solutions stay.
+- A copy of a map that a whole course shares names those who worked on it, for the privacy
+  export and deletion.
+- When the data of a person is deleted, the comments on the copies of their maps go as well.
+
+### Build and tests
+- The pages are checked at 400 % zoom.
+
 ## 1.1.0-dev, build 2026122502
 
 Needs mod_vimipad 2026122502.

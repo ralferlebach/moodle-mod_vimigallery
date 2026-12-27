@@ -51,6 +51,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
             'profile' => 'conceptmap',
             'mapjson' => '{"nodes":[]}',
             'authorname' => '',
+            'learnerwork' => 0,
             'contenthash' => sha1('x'),
             'timecreated' => time(),
         ]);
@@ -282,6 +283,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
             'authorname' => $contributors ? 'Group A' : '',
             'contenthash' => sha1($key),
             'sourceuserid' => $sourceuserid,
+            'learnerwork' => (int) ($sourceuserid !== null || $contributors !== []),
             'sourcekey' => $key,
             'timecreated' => time(),
         ]);
@@ -377,6 +379,9 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $ownc = $this->add_item($cm, (int) $c->id, [], 'vp-c');
         \mod_vimigallery\local\comment_service::post($cm, $group, (int) $a->id, 'from a');
         \mod_vimigallery\local\comment_service::post($cm, $group, (int) $b->id, 'from b');
+        // What others have written about a map goes with it.
+        \mod_vimigallery\local\comment_service::post($cm, $owna, (int) $c->id, 'from c');
+        \mod_vimigallery\local\comment_service::post($cm, $ownc, (int) $c->id, 'from c');
 
         // Remove a and b together; c is not part of the request.
         $userlist = new \core_privacy\local\request\approved_userlist(
@@ -398,6 +403,10 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         // What belonged to a alone is gone; c's own map is untouched.
         $this->assertFalse($DB->record_exists('vimigallery_item', ['id' => $owna]));
         $this->assertTrue($DB->record_exists('vimigallery_item', ['id' => $ownc]));
+        $this->assertSame([0, 1], array_map(
+            static fn(int $id): int => $DB->count_records('vimigallery_comment', ['itemid' => $id]),
+            [$owna, $ownc]
+        ));
 
         // Both removed users' comments are gone.
         $this->assertEquals(0, $DB->count_records_select(

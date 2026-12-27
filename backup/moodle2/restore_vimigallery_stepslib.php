@@ -71,10 +71,17 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
      * @return void
      */
     protected function process_vimigallery_item($data) {
-        global $DB;
+        global $CFG, $DB;
         $data = (object) $data;
         $oldid = $data->id;
         $data->galleryid = $this->get_new_parentid('vimigallery');
+        if (!isset($data->learnerwork)) {
+            // A backup from before build 2026122701 does not say whose work it is.
+            require_once($CFG->dirroot . '/mod/vimigallery/db/upgradelib.php');
+            $mode = (string) $DB->get_field('vimigallery', 'sourcemode', ['id' => $data->galleryid]);
+            $data->learnerwork = vimigallery_is_learnerwork($data, $mode);
+        }
+        $data->learnerwork = (int) (bool) $data->learnerwork;
         if (!empty($data->sourceuserid)) {
             $data->sourceuserid = $this->get_mappingid('user', $data->sourceuserid) ?: null;
         }
@@ -92,6 +99,8 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         global $DB;
         $data = (object) $data;
         $data->itemid = $this->get_new_parentid('vimigallery_item');
+        // Somebody has contributed, whether we know them here or not.
+        $DB->set_field('vimigallery_item', 'learnerwork', 1, ['id' => $data->itemid]);
         $userid = $this->get_mappingid('user', $data->userid);
         if (!$userid) {
             return;

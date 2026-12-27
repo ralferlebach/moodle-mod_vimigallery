@@ -85,4 +85,27 @@ test.describe('mod_vimigallery - accessibility', () => {
         const wider = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(wider).toBeLessThanOrEqual(0);
     });
+
+    // 1280 x 1024 at 400 % leaves 320 x 256 CSS pixels, less than a small phone has.
+    test('X4 - album, comparison and arranging at 400 % zoom and on small screens', async ({page}) => {
+        await page.setViewportSize({width: 320, height: 256});
+        await login(page, env.baseURL, env.teacher);
+        for (const script of ['view', 'compare', 'arrange']) {
+            await page.goto(at(script));
+            await scriptsReady(page);
+            if (script === 'view') {
+                await expect(page.locator('.vimipad-canvas-node').first()).toBeAttached({timeout: 30_000});
+            }
+            // What sticks out of the page to the right and does not scroll by itself.
+            expect(await page.evaluate(() => {
+                const scrolls = (e: Element | null): boolean => !!e && e !== document.body
+                    && (['auto', 'scroll'].includes(getComputedStyle(e).overflowX) || e.tagName === 'svg'
+                        || scrolls(e.parentElement));
+                return [...document.querySelectorAll('[role="main"] *')]
+                    .filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0)
+                    .filter(e => !scrolls(e.parentElement))
+                    .map(e => `${e.tagName}.${e.getAttribute('class')}`);
+            }), script).toEqual([]);
+        }
+    });
 });

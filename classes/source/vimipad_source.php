@@ -318,9 +318,10 @@ class vimipad_source implements single_item_source {
                     ? ($groupnames[$groupid] ?? get_string('groupdeleted', 'mod_vimipad'))
                     : ($names[(int) $row->userid] ?? ''),
                 'sourceuserid' => $groupid > 0 ? null : (int) $row->userid,
-                // A group map is joint work: one owner id cannot describe it, so
-                // the contributors travel alongside and the gallery records them.
-                'contributors' => $groupid > 0 && !$outline
+                // The map of a group, or the one that a whole course shares, is joint work:
+                // one owner id cannot describe it, so the contributors travel alongside and
+                // the gallery records them.
+                'contributors' => (int) $row->userid === 0 && !$outline
                     ? \mod_vimipad\api\submissions::contributors((int) $row->id)
                     : [],
                 // Identify the submission by its snapshot, not by its position.

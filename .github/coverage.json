@@ -21,6 +21,7 @@
     "^classes/output/(arrange_page|compare|renderer)\\.php$",
     "^classes/privacy/",
     "^lib\\.php$",
-    "^backup/"
+    "^backup/",
+    "^db/upgradelib\\.php$"
   ]
 }

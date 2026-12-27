@@ -23,6 +23,8 @@ namespace mod_vimigallery;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     ::xmldb_vimigallery_upgrade
+ * @covers     ::vimigallery_upgrade_learnerwork
+ * @covers     ::vimigallery_is_learnerwork
  */
 final class upgrade_test extends \advanced_testcase {
     /**
@@ -52,6 +54,7 @@ final class upgrade_test extends \advanced_testcase {
             'mapjson' => '{}', 'authorname' => 'A', 'contenthash' => 'x', 'timecreated' => 1, 'sourcekey' => 'qt1',
         ]);
         $read = fn(): array => [$DB->get_records('vimigallery'), $DB->get_records('vimigallery_item')];
+        $DB->set_field('vimigallery_item', 'learnerwork', 0);
         $before = $read();
         $this->upgrade(2026080100);
         $this->assertEquals($before, $read());
@@ -85,6 +88,47 @@ final class upgrade_test extends \advanced_testcase {
     }
 
     /**
+     * Whose work the maps are that were stored before that was recorded.
+     */
+    public function test_whose_work_old_copies_are(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $ids = [];
+        $expected = [];
+        foreach (
+            [
+                // The setting of the gallery, then kind and key of the map, owner, contributors, and if it is learners' work.
+                ['reference', 'upload', 'upload:a.json', null, 0, 0], ['reference', 'upload', null, null, 0, 0],
+                ['reference', 'vimipad', 'vp0', null, 0, 0], ['reference', 'vimipad', null, null, 0, 0],
+                ['reference', 'qtype', 'qe5', null, 0, 0], ['submissions', 'qtype', 'qt5', null, 0, 0],
+                ['submissions', 'vimipad', 'vp7', 3, 0, 1], ['submissions', 'vimipad', 'vp7', null, 2, 1],
+                // Everybody linked to these has been forgotten.
+                ['submissions', 'vimipad', 'vp7', null, 0, 1], ['working', 'vimipad', 'vpw7', null, 0, 1],
+                ['submissions', 'qtype', 'qa7_1', null, 0, 1], ['reference', 'datafield', 'df7', null, 0, 1],
+                // These were restored without their original, or are older than the keys.
+                ['submissions', 'vimipad', 'vp0', null, 0, 1], ['submissions', 'vimipad', null, null, 0, 1],
+                // The setting has changed since, but not the people.
+                ['reference', 'vimipad', 'vp0', null, 2, 1], ['reference', 'vimipad', 'vp0', 3, 0, 1],
+                ['reference', 'vimipad', 'vpw0', null, 0, 1],
+            ] as [$mode, $type, $key, $owner, $contributors, $learnerwork]
+        ) {
+            $gallery = $DB->insert_record('vimigallery', (object) [
+                'course' => 1, 'name' => 'X', 'sourcetype' => $type, 'sourcemode' => $mode,
+            ]);
+            $id = $DB->insert_record('vimigallery_item', (object) [
+                'galleryid' => $gallery, 'sourcetype' => $type, 'sourcekey' => $key, 'sourceuserid' => $owner,
+                'mapjson' => '{}', 'authorname' => '',
+            ]);
+            for ($i = 1; $i <= $contributors; $i++) {
+                $DB->insert_record('vimigallery_item_user', (object) ['itemid' => $id, 'userid' => $i]);
+            }
+            $expected[$id] = $learnerwork;
+        }
+        $this->upgrade(2026122502);
+        $this->assertEquals($expected, $DB->get_records_menu('vimigallery_item', null, 'id', 'id, learnerwork'));
+    }
+
+    /**
      * From the first version, which had neither sources nor comments: the tables end as
      * those of a new installation, and the maps are kept.
      */
@@ -99,7 +143,7 @@ final class upgrade_test extends \advanced_testcase {
         $later = [
             'vimigallery' => ['sourcetype', 'sourcecmid', 'sourcefieldid', 'freshness', 'sourcemode', 'allowcomments',
                 'completioncommentsmin', 'enablecompare'],
-            'vimigallery_item' => ['contenthash', 'sourceuserid', 'sourcekey'],
+            'vimigallery_item' => ['contenthash', 'sourceuserid', 'sourcekey', 'questionslot', 'questionversion', 'learnerwork'],
         ];
         $ids = [];
         try {

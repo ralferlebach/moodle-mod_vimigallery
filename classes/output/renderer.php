@@ -350,10 +350,14 @@ class renderer extends plugin_renderer_base {
             'method' => 'get', 'action' => $url->out_omit_querystring(), 'class' => 'form-inline mb-3',
         ]);
         $selectors .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $compare->cmid()]);
-        $selectors .= html_writer::label(get_string('compareleft', 'mod_vimigallery'), 'cmpleft', true, ['class' => 'me-1']);
-        $selectors .= html_writer::select($options, 'left', $leftid, false, ['id' => 'cmpleft', 'class' => 'me-3']);
-        $selectors .= html_writer::label(get_string('compareright', 'mod_vimigallery'), 'cmpright', true, ['class' => 'me-1']);
-        $selectors .= html_writer::select($options, 'right', $rightid, false, ['id' => 'cmpright', 'class' => 'me-3']);
+        foreach (['left' => $leftid, 'right' => $rightid] as $side => $selected) {
+            // Together, so that on a narrow screen no label is left behind at the end of a line.
+            $selectors .= html_writer::span(
+                html_writer::label(get_string("compare$side", 'mod_vimigallery'), "cmp$side", true, ['class' => 'me-1'])
+                    . html_writer::select($options, $side, $selected, false, ['id' => "cmp$side", 'class' => 'me-3']),
+                'd-inline-block mb-1'
+            );
+        }
         $selectors .= html_writer::tag(
             'button',
             get_string('compare', 'mod_vimigallery'),

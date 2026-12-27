@@ -215,5 +215,18 @@ function xmldb_vimigallery_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122402, 'vimigallery');
     }
 
+    if ($oldversion < 2026122701) {
+        // Whose work a stored map is. So far this was read from the people linked to it, and
+        // these links go when somebody asks to be forgotten.
+        $table = new xmldb_table('vimigallery_item');
+        $field = new xmldb_field('learnerwork', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '1', 'questionversion');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        require_once(__DIR__ . '/upgradelib.php');
+        vimigallery_upgrade_learnerwork();
+        upgrade_mod_savepoint(true, 2026122701, 'vimigallery');
+    }
+
     return true;
 }

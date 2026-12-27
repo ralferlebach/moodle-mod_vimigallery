@@ -289,11 +289,14 @@ class provider implements
                     'galleryid' => $cm->instance,
                     'userid' => $userid,
                 ]);
-                // An individual map is this learner's own work, so the copy goes.
-                $DB->delete_records('vimigallery_item', [
-                    'galleryid' => $cm->instance,
-                    'sourceuserid' => $userid,
-                ]);
+                // An individual map is this learner's own work, so the copy goes, and with it
+                // what others have written about it.
+                \mod_vimigallery\local\course_reset::delete_items($DB->get_fieldset_select(
+                    'vimigallery_item',
+                    'id',
+                    'galleryid = ? AND sourceuserid = ?',
+                    [$cm->instance, $userid]
+                ));
                 // A group map is not: it also holds other people's work, so the
                 // map and its group label stay and only the personal link is
                 // removed. That mirrors how mod_vimipad anonymises shared
@@ -357,7 +360,9 @@ class provider implements
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
         $params['galleryid'] = $cm->instance;
         $DB->delete_records_select('vimigallery_comment', "galleryid = :galleryid AND userid $insql", $params);
-        $DB->delete_records_select('vimigallery_item', "galleryid = :galleryid AND sourceuserid $insql", $params);
+        \mod_vimigallery\local\course_reset::delete_items(
+            $DB->get_fieldset_select('vimigallery_item', 'id', "galleryid = :galleryid AND sourceuserid $insql", $params)
+        );
         self::unlink_contributions((int) $cm->instance, $userids);
     }
 }

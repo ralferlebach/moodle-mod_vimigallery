@@ -140,8 +140,8 @@ Data and privacy
 ----------------
 
 * The plugin stores comments, the order of the maps and, if you ask for a saved copy, copies of the maps with the names of their authors. It sends nothing to other services.
-* The plugin supports Moodle's privacy tools. When the data of one person is deleted, their comments and the copies of their maps go as well.
-* Resetting a course offers to delete the comments and the copies of learners' maps.
+* The plugin supports Moodle's privacy tools. When the data of one person is deleted, their comments and the copies of their maps go as well. The copy of a joint map stays, without the link to that person.
+* Resetting a course offers to delete the comments and the copies of learners' maps, whoever is still linked to them. Uploaded maps and model solutions stay. A gallery that is refreshed afterwards gets new copies, unless the activity was reset as well.
 * A gallery shows up to 200 maps and says so if there are more.
 
 
