@@ -43,7 +43,7 @@ describe('gallery viewer', () => {
      */
     const page = (count) => {
         const slides = Array.from({length: count}, (_, i) => `
-            <div class="vimigallery-slide" data-index="${i}" ${i ? 'hidden' : ''}>
+            <div class="vimigallery-slide" data-index="${i}" ${i < 2 ? `data-vimigallery-spoken="Map ${i + 1}, Ann"` : ''} ${i ? 'hidden' : ''}>
                 <input type="hidden" id="v${i}" value='${i ? '' : '{"n":0}'}'>
                 <div id="e${i}" class="vimigallery-editor" data-input="v${i}" data-profile="flow"
                     ${i ? `data-itemid="${10 + i}"` : ''}></div>
@@ -53,7 +53,8 @@ describe('gallery viewer', () => {
             </div>`).join('');
         document.body.innerHTML = `<div id="g"><script type="application/json" id="g_formconfigs">{"flow":{"x":1}}</script>
             <div class="vimigallery-track">${slides}</div><button data-vimigallery-prev></button>
-            <span data-vimigallery-current>1</span><button data-vimigallery-next></button></div>`;
+            <span data-vimigallery-current>1</span><button data-vimigallery-next></button>
+            <div data-vimigallery-status></div></div>`;
         root = document.getElementById('g');
     };
     const shown = () => Array.from(root.querySelectorAll('.vimigallery-slide'))
@@ -92,12 +93,16 @@ describe('gallery viewer', () => {
         init('g', false, 7, false);
         root.querySelector('[data-vimigallery-prev]').click();
         expect(shown()).toEqual(['0']);
+        const status = root.querySelector('[data-vimigallery-status]');
+        expect(status.textContent).toBe('');
         root.querySelector('[data-vimigallery-next]').click();
+        expect(status.textContent).toBe('Map 2, Ann');
         expect(shown()).toEqual(['1']);
         expect(root.querySelector('[data-vimigallery-current]').textContent).toBe('2');
         press('ArrowRight');
         press('ArrowRight');
         expect(shown()).toEqual(['2']);
+        expect(status.textContent).toBe('');
         press('ArrowLeft');
         press('x');
         expect(shown()).toEqual(['1']);
@@ -152,9 +157,11 @@ describe('gallery viewer', () => {
         button.click();
         expect(Ajax.call).not.toHaveBeenCalled();
         box.value = ' <b>Nice</b> ';
+        button.focus();
         button.click();
         expect(button.disabled).toBe(true);
         await settle();
+        expect(document.activeElement).toBe(button);
         expect(Ajax.call.mock.calls[0][0][0]).toEqual({
             methodname: 'mod_vimigallery_post_comment', args: {cmid: 7, itemid: 10, content: '<b>Nice</b>'},
         });
@@ -162,6 +169,21 @@ describe('gallery viewer', () => {
         expect(root.querySelector('li b')).toBeNull();
         expect(box.value).toBe('');
         expect(button.disabled).toBe(false);
+    });
+
+    test('the button gets the focus back only if nobody has moved it', async() => {
+        page(1);
+        init('g', false, 7, true);
+        const box = root.querySelector('textarea');
+        const button = root.querySelector('[data-comment-submit]');
+        for (const [place, expected] of [[document.body, button], [box, box]]) {
+            document.activeElement.blur();
+            place.focus();
+            box.value = 'Text';
+            button.click();
+            await settle();
+            expect(document.activeElement).toBe(expected);
+        }
     });
 
     test('a refused comment stays in the box', async() => {

@@ -88,7 +88,13 @@ class renderer extends plugin_renderer_base {
         return $this->render_limit($gallery->is_limited()) . html_writer::div(
             $configscript . $track . $controls,
             'vimigallery',
-            ['id' => $rootid, 'data-vimigallery' => '1']
+            [
+                'id' => $rootid,
+                'data-vimigallery' => '1',
+                // It takes the focus for the arrow keys, so it needs a name.
+                'role' => 'group',
+                'aria-label' => format_string($gallery->instance->name),
+            ]
         );
     }
 
@@ -143,8 +149,11 @@ class renderer extends plugin_renderer_base {
             $containerattrs['data-itemid'] = (string) $item->id;
         }
 
+        // What is said when somebody turns to this map: the same as can be seen above it.
+        $spoken = [get_string('mapn', 'mod_vimigallery', $index + 1)];
         $slidebody = '';
         if ($gallery->show_authors() && $item->authorname !== '') {
+            $spoken[] = $item->authorname;
             $slidebody .= html_writer::div(
                 html_writer::tag('strong', s($item->authorname)),
                 'vimigallery-author mb-1'
@@ -152,6 +161,7 @@ class renderer extends plugin_renderer_base {
         }
         $question = gallery::question_label($item);
         if ($question !== '') {
+            $spoken[] = $question;
             $slidebody .= html_writer::div($question, 'vimigallery-question text-muted small mb-1');
         }
         if ($gallery->shows_working_state()) {
@@ -169,7 +179,11 @@ class renderer extends plugin_renderer_base {
         }
 
         // Only the first slide is visible initially; the rest are mounted lazily.
-        $slideattrs = ['class' => 'vimigallery-slide', 'data-index' => $index];
+        $slideattrs = [
+            'class' => 'vimigallery-slide',
+            'data-index' => $index,
+            'data-vimigallery-spoken' => implode(', ', $spoken),
+        ];
         if ($index !== 0) {
             $slideattrs['hidden'] = 'hidden';
         }
@@ -199,8 +213,10 @@ class renderer extends plugin_renderer_base {
             html_writer::span('1', '', ['data-vimigallery-current' => '1']) . ' / ' . $total,
             'vimigallery-counter mx-2'
         );
+        // Read out by a screen reader when the text changes. Empty until somebody turns a page.
+        $status = html_writer::div('', 'sr-only visually-hidden', ['role' => 'status', 'data-vimigallery-status' => '1']);
         return html_writer::div(
-            $prev . $counter . $next,
+            $prev . $counter . $next . $status,
             'vimigallery-controls d-flex align-items-center justify-content-center mt-2'
         );
     }
@@ -228,6 +244,8 @@ class renderer extends plugin_renderer_base {
         $listhtml = html_writer::tag('ul', $list, [
             'class' => 'vimigallery-comments list-unstyled',
             'data-comments-for' => $itemid,
+            // A comment that has been posted is read out.
+            'aria-live' => 'polite',
         ]);
 
         $form = '';

@@ -2,6 +2,28 @@
 
 
 
+## 1.1.0, build 2026122800
+
+The first stable release after 1.0.0. The entries below, from "1.1.0-dev", say in detail what
+has changed since then. Needs mod_vimipad 2026122800.
+
+### After an update from 1.0.0
+- Several fixes concern security. Please do not stay on 1.0.0. Details follow in security
+  advisories.
+- Stored galleries follow the access rules of their source. Somebody may see fewer maps than
+  before.
+
+### Fixed
+- Turning to another map says which one is shown. A comment that has been posted is read out,
+  and the focus stays at the button.
+- The album has a name for screen readers.
+
+### Documentation
+- SECURITY.md promises a first response to a report within seven calendar days. (#10)
+
+### Build and tests
+- Checked once with the screen reader Orca. The same way is a browser story.
+
 ## 1.1.0-dev, build 2026122701
 
 ### Fixed

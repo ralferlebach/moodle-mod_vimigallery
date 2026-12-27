@@ -149,6 +149,17 @@ final class lib_test extends \advanced_testcase {
         $this->assertStringContainsString('/ 2', $html);
         $this->assertStringContainsString('Author 0', $html);
 
+        // What a screen reader says: the name of the album, and which map somebody has turned to.
+        $this->assertStringContainsString('role="group" aria-label="' . s($module->name) . '"', $html);
+        $this->assertMatchesRegularExpression('~<div[^>]* role="status"[^>]*></div>~', $html);
+        $this->assertStringContainsString('data-vimigallery-spoken="Map 2, Author 1"', $html);
+
+        // Without names nobody hears one either.
+        $DB->set_field('vimigallery', 'showauthors', 0, ['id' => $module->id]);
+        $anonymous = $PAGE->get_renderer('mod_vimigallery')->render(new \mod_vimigallery\output\gallery($cm));
+        $this->assertStringContainsString('data-vimigallery-spoken="Map 2"', $anonymous);
+        $this->assertStringNotContainsString('Author 1', $anonymous);
+
         // With a single visible item there are no navigation controls.
         $DB->set_field('vimigallery_item', 'visible', 0, ['galleryid' => $module->id, 'sortorder' => 1]);
         $html = $PAGE->get_renderer('mod_vimigallery')->render(new \mod_vimigallery\output\gallery($cm));

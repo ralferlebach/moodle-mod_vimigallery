@@ -1,7 +1,12 @@
 moodle-mod_vimigallery
 ======================
 
-[![Moodle Plugin CI (main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml?query=branch%3Amain) [![ViMi Pad: Gallery](https://img.shields.io/badge/ViMi%20Pad-Gallery-0f6cbf)](https://ralferlebach.github.io/Moodle-ViMiPad-Plugins/)
+[![Moodle Plugin CI](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-mod_vimigallery/actions/workflows/moodle-release.yml?query=branch%3Amain)
+[![MDL Shield](https://img.shields.io/endpoint?url=https%3A%2F%2Fmdlshield.com%2Fapi%2Fbadge%2Fmod_vimigallery)](https://mdlshield.com/plugins/mod_vimigallery)
+[![Coverage Status](https://coveralls.io/repos/github/ralferlebach/moodle-mod_vimigallery/badge.svg?branch=main)](https://coveralls.io/github/ralferlebach/moodle-mod_vimigallery?branch=main)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/18894/baseline)](https://www.bestpractices.dev/projects/18894)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18894/badge)](https://www.bestpractices.dev/projects/18894)
+[![ViMi Pad: Gallery](https://img.shields.io/badge/ViMi%20Pad-Gallery-0f6cbf)](https://ralferlebach.github.io/Moodle-ViMiPad-Plugins/)
 
 The ViMi Gallery activity shows a set of ViMi Pad knowledge maps as an album - one map at a time, with previous and next controls - either embedded on the course page or behind a link.
 

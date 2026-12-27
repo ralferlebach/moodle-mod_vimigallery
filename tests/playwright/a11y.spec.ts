@@ -108,4 +108,25 @@ test.describe('mod_vimigallery - accessibility', () => {
             }), script).toEqual([]);
         }
     });
+
+    test('X5 - without seeing the page: which map is shown, what it says, and a comment', async ({page}) => {
+        await login(page, env.baseURL, env.student);
+        await page.goto(at('view'));
+        await scriptsReady(page);
+        await page.getByRole('button', {name: 'List', exact: true}).first().click();
+        await expect(page.getByRole('table').first()).toBeVisible();
+        expect(await violations(page)).toEqual([]);
+        const comment = 'Read out ' + Date.now().toString(36);
+        await page.locator('[data-comment-input]').first().fill(comment);
+        const post = page.locator('[data-comment-submit]').first();
+        await post.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-comments-for][aria-live="polite"]').first()).toContainText(comment);
+        await expect(post).toBeFocused();
+        const next = page.getByRole('button', {name: /Next/i}).first();
+        await next.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-vimigallery-status]')).toHaveText(/^Map 2/);
+        await expect(next).toBeFocused();
+    });
 });

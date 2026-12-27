@@ -151,6 +151,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
         };
     });
     const counter = root.querySelector('[data-vimigallery-current]');
+    const status = root.querySelector('[data-vimigallery-status]');
     const total = mounts.length;
     let current = 0;
     if (total === 0) {
@@ -180,6 +181,9 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
         current = index;
         if (counter) {
             counter.textContent = String(index + 1);
+        }
+        if (status) {
+            status.textContent = slides[index].getAttribute('data-vimigallery-spoken') || '';
         }
         ensureMounted(index);
     };
@@ -243,6 +247,13 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                 if (content === '') {
                     return;
                 }
+                // A button that is switched off loses the focus. Give it back afterwards, unless it is elsewhere by then.
+                const release = () => {
+                    button.disabled = false;
+                    if (!document.activeElement || document.activeElement === document.body) {
+                        button.focus();
+                    }
+                };
                 button.disabled = true;
                 Ajax.call([{
                     methodname: 'mod_vimigallery_post_comment',
@@ -250,10 +261,10 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                 }], true, true, false, REQUEST_TIMEOUT)[0].then((comment) => {
                     list.appendChild(buildCommentElement(document, comment));
                     input.value = '';
-                    button.disabled = false;
+                    release();
                     return comment;
                 }).catch((error) => {
-                    button.disabled = false;
+                    release();
                     Notification.exception(error);
                 });
             });
