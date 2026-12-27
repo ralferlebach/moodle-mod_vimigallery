@@ -238,6 +238,12 @@ class mod_vimigallery_mod_form extends moodleform_mod {
         if (($data['sourcemode'] ?? '') === 'working' && ($data['sourcetype'] ?? '') === 'qtype') {
             $errors['sourcemode'] = get_string('error:workingonlyvimipad', 'mod_vimigallery');
         }
+        if (
+            ($data['displaymode'] ?? '') === 'course' && !empty($data['completionview'])
+                && (int) ($data['completion'] ?? 0) === COMPLETION_TRACKING_AUTOMATIC
+        ) {
+            $errors['displaymode'] = get_string('error:viewneedspage', 'mod_vimigallery');
+        }
         // Say so now instead of leaving files out later without a word.
         if (($data['sourcetype'] ?? 'upload') === 'upload' && !empty($data['vimijson'])) {
             $names = [];

@@ -33,11 +33,11 @@ function vimigallery_supports($feature) {
         case FEATURE_MOD_INTRO:
         case FEATURE_SHOW_DESCRIPTION:
         case FEATURE_BACKUP_MOODLE2:
+        case FEATURE_COMPLETION_TRACKS_VIEWS:
             return true;
         case FEATURE_COMPLETION_HAS_RULES:
             return true;
         case FEATURE_GRADE_HAS_GRADE:
-        case FEATURE_COMPLETION_TRACKS_VIEWS:
             return false;
         case FEATURE_MOD_PURPOSE:
             return MOD_PURPOSE_CONTENT;
@@ -76,12 +76,76 @@ function vimigallery_make_source($gallery) {
 }
 
 /**
+ * What can be emptied when a course is reset.
+ *
+ * @param MoodleQuickForm $mform The reset form.
+ * @return void
+ */
+function vimigallery_reset_course_form_definition($mform): void {
+    $mform->addElement('header', 'vimigalleryheader', get_string('modulenameplural', 'mod_vimigallery'));
+    foreach (['comments', 'copies'] as $what) {
+        $mform->addElement('advcheckbox', "reset_vimigallery_$what", get_string("reset:$what", 'mod_vimigallery'));
+    }
+}
+
+/**
+ * What is ticked in the reset form at first.
+ *
+ * @param stdClass $course The course.
+ * @return int[]
+ */
+function vimigallery_reset_course_form_defaults($course): array {
+    return ['reset_vimigallery_comments' => 1, 'reset_vimigallery_copies' => 1];
+}
+
+/**
+ * Empty the galleries of a course.
+ *
+ * @param stdClass $data What the reset form asks for.
+ * @return array[] What was done.
+ */
+function vimigallery_reset_userdata($data): array {
+    return \mod_vimigallery\local\course_reset::run($data);
+}
+
+/**
+ * Keep the settings of a gallery within what its form offers.
+ *
+ * A backup is a file that anybody can have written, and web services send what they
+ * like. A value that the form does not have is replaced by its first one.
+ *
+ * @param stdClass $data The settings, changed in place. Nothing is added.
+ * @return void
+ */
+function vimigallery_clean_settings(stdClass $data): void {
+    $choices = [
+        'sourcetype' => ['upload', 'datafield', 'qtype', 'vimipad'],
+        'sourcemode' => ['reference', 'submissions', 'working'],
+        'freshness' => ['live', 'static', 'snapshot'],
+        'displaymode' => ['page', 'course'],
+        'showtabs' => [0, 1],
+        'showauthors' => [0, 1],
+        'allowcomments' => [0, 1],
+        'enablecompare' => [0, 1],
+    ];
+    foreach ($choices as $name => $values) {
+        if (isset($data->$name) && !in_array((string) $data->$name, array_map('strval', $values), true)) {
+            $data->$name = $values[0];
+        }
+    }
+    if (isset($data->completioncommentsmin)) {
+        $data->completioncommentsmin = max(0, (int) $data->completioncommentsmin);
+    }
+}
+
+/**
  * Resolve the chosen source selection into the stored source columns.
  *
  * @param stdClass $data The form data (modified in place).
  * @return void
  */
 function vimigallery_prepare_source_fields($data) {
+    vimigallery_clean_settings($data);
     $data->sourcetype = empty($data->sourcetype) ? 'upload' : $data->sourcetype;
     $data->freshness = empty($data->freshness) ? 'live' : $data->freshness;
     $data->sourcemode = empty($data->sourcemode) ? 'reference' : $data->sourcemode;
@@ -635,13 +699,8 @@ function vimigallery_get_coursemodule_info($coursemodule) {
  * @return void
  */
 function vimigallery_cm_info_dynamic(cm_info $cm) {
-    global $DB;
-
-    // Read the display mode straight from the database rather than through
-    // $cm->customdata: the accessor for that calls obtain_dynamic_data(), which
-    // is what is running right now, so using it here recurses.
-    $displaymode = $DB->get_field('vimigallery', 'displaymode', ['id' => $cm->instance]);
-    if ($displaymode !== 'course') {
+    // The course cache has the mode, so a course page with many galleries asks nothing.
+    if (vimigallery_display_mode($cm) !== 'course') {
         return;
     }
 
@@ -676,7 +735,8 @@ function vimigallery_cm_info_view(cm_info $cm) {
  * @return string Either 'course' or 'page'.
  */
 function vimigallery_display_mode(cm_info $cm): string {
-    $customdata = $cm->customdata;
+    // By its method, because the property cannot be read while Moodle builds the module.
+    $customdata = $cm->get_custom_data();
     return is_array($customdata) && isset($customdata['displaymode'])
         ? (string) $customdata['displaymode'] : 'page';
 }

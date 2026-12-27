@@ -28,9 +28,7 @@ $id = required_param('id', PARAM_INT);
 // Mutations are accepted from POST only: a state-changing action must not be
 // reachable by a plain link, prefetch or embedded image URL. The sesskey check
 // below still guards against forged posts.
-$action = (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST')
-    ? optional_param('action', '', PARAM_ALPHA)
-    : '';
+$action = data_submitted() ? optional_param('action', '', PARAM_ALPHA) : '';
 $itemid = optional_param('item', 0, PARAM_INT);
 
 [$course, $cm] = get_course_and_cm_from_cmid($id, 'vimigallery');

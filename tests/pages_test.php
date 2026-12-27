@@ -77,7 +77,6 @@ final class pages_test extends \advanced_testcase {
     private function open(string $name, array $params, bool $post = false): string {
         global $CFG, $OUTPUT, $PAGE;
         [$_GET, $_POST] = $post ? [[], $params + ['sesskey' => sesskey()]] : [$params, []];
-        $_SERVER['REQUEST_METHOD'] = $post ? 'POST' : 'GET';
         $PAGE = new \moodle_page();
         $OUTPUT = new \core\output\bootstrap_renderer();
         ob_start();
@@ -95,7 +94,6 @@ final class pages_test extends \advanced_testcase {
             }
             ob_end_clean();
             [$_GET, $_POST] = [[], []];
-            unset($_SERVER['REQUEST_METHOD']);
         }
     }
 
@@ -132,7 +130,10 @@ final class pages_test extends \advanced_testcase {
         $this->prepare(2, ['enablecompare' => 1, 'intro' => 'Introduction']);
         $page = $this->open('view.php', ['id' => $this->gallery->cmid]);
         $links = ['/mod/vimigallery/arrange.php', '/mod/vimigallery/compare.php'];
-        foreach (['Introduction', ...$links, s('Author 0' . self::EVIL)] as $text) {
+        // Moodle has the name and the description in the header of the activity. Once is enough.
+        $this->assertStringNotContainsString('Introduction', $page);
+        $this->assertStringNotContainsString('<h2', $page);
+        foreach ([...$links, s('Author 0' . self::EVIL)] as $text) {
             $this->assertStringContainsString($text, $page);
         }
         $this->assertStringNotContainsString(self::EVIL, $page);
@@ -320,5 +321,29 @@ final class pages_test extends \advanced_testcase {
             get_string('thereareno', 'moodle', get_string('modulenameplural', 'mod_vimigallery')),
             $page
         );
+    }
+
+    /**
+     * Whoever opens the page has viewed the activity.
+     */
+    public function test_viewing_completes(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/completionlib.php');
+        $CFG->enablecompletion = 1;
+        $this->prepare(1);
+        $DB->set_field('course', 'enablecompletion', 1, ['id' => $this->course->id]);
+        $DB->update_record('course_modules', (object) [
+            'id' => $this->gallery->cmid, 'completion' => COMPLETION_TRACKING_AUTOMATIC, 'completionview' => 1,
+        ]);
+        rebuild_course_cache($this->course->id, true);
+        $learner = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->setUser($learner);
+        $state = function () use ($learner): int {
+            [$course, $cm] = get_course_and_cm_from_cmid($this->gallery->cmid);
+            return (int) (new \completion_info($course))->get_data($cm, false, $learner->id)->completionstate;
+        };
+        $this->assertSame(COMPLETION_INCOMPLETE, $state());
+        $this->open('view.php', ['id' => $this->gallery->cmid]);
+        $this->assertSame(COMPLETION_COMPLETE, $state());
     }
 }

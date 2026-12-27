@@ -2,6 +2,29 @@
 
 
 
+## 1.1.0-dev, build 2026122502
+
+Needs mod_vimipad 2026122502.
+
+### Security
+- Which submissions of a ViMi Pad activity somebody sees is decided by the activity itself,
+  with separate groups and closed groups as there.
+
+### Added
+- Completion by viewing works. It needs a gallery on a page of its own, because one on the
+  course page is never opened. The form says so.
+- Resetting a course offers to delete the comments and the stored copies of learners' maps.
+
+### Changed
+- A gallery on the course page needs no query of its own any more.
+- Settings from a backup or a web service are held to what the form offers.
+- A request that gets no answer within a minute ends with a message.
+- The description of the activity is no longer shown twice.
+
+### Build and tests
+- A pull request from development to main is tested with mod_vimipad and the other plugins
+  as they are on development. After the merge main is checked against main.
+
 ## 1.1.0-dev, build 2026122501
 
 ### Security

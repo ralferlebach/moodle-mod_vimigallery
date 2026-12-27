@@ -30,6 +30,13 @@ import Ajax from 'core/ajax';
 import Notification from 'core/notification';
 
 /**
+ * The longest wait for an answer, in milliseconds. After that it counts as a failure.
+ *
+ * @type {number}
+ */
+const REQUEST_TIMEOUT = 60000;
+
+/**
  * Initialise drag-and-drop reordering.
  *
  * @param {number} cmid The gallery course module id.
@@ -56,7 +63,7 @@ export const init = (cmid) => {
             Ajax.call([{
                 methodname: 'mod_vimigallery_reorder',
                 args: {cmid: cmid, itemids: itemids},
-            }])[0].fail(Notification.exception);
+            }], true, true, false, REQUEST_TIMEOUT)[0].fail(Notification.exception);
         }, 0);
     });
 };

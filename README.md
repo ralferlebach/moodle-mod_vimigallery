@@ -132,6 +132,19 @@ point of the mode, but it surprises people who expect the album to follow the co
 **Pitfall:** author names are only as meaningful as the source allows. Maps materialised from group
 work name the group's contributors, not a single author.
 
+**Pitfall:** a gallery on the course page is never opened, so it cannot be completed by viewing. Show it
+on a page of its own for that, or let it be completed by commenting.
+
+
+Data and privacy
+----------------
+
+* The plugin stores comments, the order of the maps and, if you ask for a saved copy, copies of the maps with the names of their authors. It sends nothing to other services.
+* The plugin supports Moodle's privacy tools. When the data of one person is deleted, their comments and the copies of their maps go as well.
+* Resetting a course offers to delete the comments and the copies of learners' maps.
+* A gallery shows up to 200 maps and says so if there are more.
+
+
 Theme support
 -------------
 

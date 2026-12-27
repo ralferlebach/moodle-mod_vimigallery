@@ -97,8 +97,6 @@ class vimipad_source implements single_item_source {
      * @return \stdClass[] The items.
      */
     private function collect(int $userid, bool $outline): array {
-        global $DB;
-
         $cm = $this->visible_cm($userid);
         if ($cm === null) {
             return [];
@@ -106,21 +104,15 @@ class vimipad_source implements single_item_source {
         if ($this->mode === self::MODE_WORKING) {
             return $this->working_items($userid, null, $outline);
         }
-        $context = \context_module::instance($cm->id);
-        $cangrade = has_capability('mod/vimipad:grade', $context, $userid);
-
         if ($this->mode === self::MODE_REFERENCE) {
-            // The model solution reveals the answer, so gate it behind grading.
-            if (!$cangrade) {
-                return [];
-            }
-            $reference = $DB->get_field('vimipad', 'referencemapjson', ['id' => $cm->instance]);
+            // The model solution gives the answer away: ViMi Pad hands it to graders only.
+            $reference = \mod_vimipad\api\submissions::reference($this->cmid, $userid);
             return $this->as_items([
-                (object) ['mapjson' => $reference, 'authorname' => ''],
+                (object) ['mapjson' => (string) $reference, 'authorname' => ''],
             ]);
         }
 
-        return $this->submission_items($cm, $context, $userid, $cangrade, $outline);
+        return $this->submission_items($userid, $outline);
     }
 
     /**
@@ -180,8 +172,6 @@ class vimipad_source implements single_item_source {
      * @return string[] Those of them that the source still has.
      */
     public function withheld(array $keys, int $userid): array {
-        global $DB;
-
         $cm = get_coursemodule_from_id('vimipad', $this->cmid, 0, false, IGNORE_MISSING);
         $working = $this->mode === self::MODE_WORKING;
         $prefix = $working ? self::WORKING_KEY : 'vp';
@@ -195,34 +185,14 @@ class vimipad_source implements single_item_source {
             return [];
         }
 
-        $context = \context_module::instance($cm->id);
-        $cangrade = has_capability('mod/vimipad:grade', $context, $userid);
+        $mayenter = $this->visible_cm($userid) !== null;
         if ($this->mode === self::MODE_REFERENCE) {
-            $open = $cangrade && $this->visible_cm($userid) !== null;
-            $there = (string) $DB->get_field('vimipad', 'referencemapjson', ['id' => $cm->instance]) !== '';
-            return $there && !$open ? array_keys($ids) : [];
+            $open = $mayenter && \mod_vimipad\api\submissions::reference($this->cmid, $userid) !== null;
+            return !$open && \mod_vimipad\api\submissions::has_reference($this->cmid) ? array_keys($ids) : [];
         }
-
-        [$insql, $params] = $DB->get_in_or_equal(array_values($ids), SQL_PARAMS_NAMED, 'id');
-        $params['vimipadid'] = $cm->instance;
-        if ($working) {
-            $there = $DB->get_fieldset_select('vimipad_workspace', 'id', "id $insql AND vimipadid = :vimipadid", $params);
-            return array_keys(array_intersect($ids, $there));
-        }
-
-        $sql = "SELECT s.id
-                  FROM {vimipad_snapshot} s
-                  JOIN {vimipad_workspace} w ON w.id = s.workspaceid
-                 WHERE s.id $insql AND w.vimipadid = :vimipadid AND w.submittedsnapshotid IS NOT NULL";
-        $there = $DB->get_fieldset_sql($sql, $params);
-        if ($this->visible_cm($userid) !== null) {
-            $clause = $this->visibility_clause($cm, $context, $userid, $cangrade);
-            $replaced = $DB->get_fieldset_sql(
-                "$sql AND w.submittedsnapshotid <> s.id" . ($clause === null ? '' : " AND $clause->sql"),
-                $params + ($clause->params ?? [])
-            );
-            $there = array_diff($there, $replaced);
-        }
+        $there = $working
+            ? \mod_vimipad\api\workspaces::existing($this->cmid, array_values($ids))
+            : \mod_vimipad\api\submissions::existing($this->cmid, array_values($ids), $mayenter ? $userid : null);
         return array_keys(array_intersect($ids, $there));
     }
 
@@ -296,7 +266,7 @@ class vimipad_source implements single_item_source {
                 'mapjson' => $mapjson,
                 'profile' => $workspace->profile,
                 'authorname' => $workspace->groupid > 0
-                    ? ($groupnames[$workspace->groupid] ?? '')
+                    ? ($groupnames[$workspace->groupid] ?? get_string('groupdeleted', 'mod_vimipad'))
                     : ($names[$workspace->userid] ?? ''),
                 'sourceuserid' => $workspace->userid > 0 ? $workspace->userid : null,
                 // A map without a single owner is joint work, so everyone who
@@ -311,79 +281,18 @@ class vimipad_source implements single_item_source {
     }
 
     /**
-     * The submitted snapshots this viewer may see, newest first and bounded.
+     * The submissions this viewer may see, the latest ones if there are too many.
      *
-     * @param \stdClass $cm The source course module.
-     * @param \context_module $context The source context.
+     * Which ones that are is for ViMi Pad to say. A rule of our own would sooner or
+     * later show what is hidden there.
+     *
      * @param int $userid The viewer.
-     * @param bool $cangrade Whether the viewer may grade in the source activity.
      * @param bool $outline Leave out the contributors.
      * @return array The gallery items.
      */
-    protected function submission_items($cm, $context, int $userid, bool $cangrade, bool $outline = false): array {
-        global $DB;
-
-        $params = ['vimipadid' => $cm->instance];
-        $where = ['w.vimipadid = :vimipadid', 'w.submittedsnapshotid IS NOT NULL'];
-
-        $clause = $this->visibility_clause($cm, $context, $userid, $cangrade);
-        if ($clause !== null) {
-            $where[] = $clause->sql;
-            $params += $clause->params;
-        }
-
-        $sql = "SELECT s.id, s.snapshotjson AS mapjson, w.userid, w.groupid
-                  FROM {vimipad_workspace} w
-                  JOIN {vimipad_snapshot} s ON s.id = w.submittedsnapshotid
-                 WHERE " . implode(' AND ', $where) . "
-              ORDER BY s.timecreated DESC, s.id DESC";
-        // Bounded and newest-first, then restored to chronological order.
-        $rows = array_reverse($DB->get_records_sql($sql, $params, 0, self::MAX_ITEMS), true);
-
+    protected function submission_items(int $userid, bool $outline = false): array {
+        $rows = \mod_vimipad\api\submissions::visible($this->cmid, $userid, self::MAX_ITEMS);
         return $this->as_items($this->as_entries($rows, $outline));
-    }
-
-    /**
-     * The group/ownership restriction that applies to this viewer, if any.
-     *
-     * Learners see only their own and their groups' submissions; graders see
-     * everything unless separate groups restrict them to their own.
-     *
-     * @param \stdClass $cm The source course module.
-     * @param \context_module $context The source context.
-     * @param int $userid The viewer.
-     * @param bool $cangrade Whether the viewer may grade.
-     * @return object|null Object with sql and params, or null for no restriction.
-     */
-    protected function visibility_clause($cm, $context, int $userid, bool $cangrade) {
-        global $DB;
-
-        $mygroups = groups_get_user_groups($cm->course, $userid)[0] ?? [];
-
-        if (!$cangrade) {
-            $mine = ['w.userid = :owner'];
-            $params = ['owner' => $userid];
-            if (!empty($mygroups)) {
-                [$ingroup, $groupparams] = $DB->get_in_or_equal($mygroups, SQL_PARAMS_NAMED, 'og');
-                $mine[] = "w.groupid $ingroup";
-                $params += $groupparams;
-            }
-            return (object) ['sql' => '(' . implode(' OR ', $mine) . ')', 'params' => $params];
-        }
-
-        $separate = groups_get_activity_groupmode($cm) == SEPARATEGROUPS
-            && !has_capability('moodle/site:accessallgroups', $context, $userid);
-        if (!$separate) {
-            return null;
-        }
-        if (empty($mygroups)) {
-            return (object) ['sql' => 'w.groupid IS NULL', 'params' => []];
-        }
-        [$ingroup, $groupparams] = $DB->get_in_or_equal($mygroups, SQL_PARAMS_NAMED, 'sg');
-        return (object) [
-            'sql' => "(w.groupid $ingroup OR w.groupid IS NULL)",
-            'params' => $groupparams,
-        ];
     }
 
     /**
@@ -405,7 +314,9 @@ class vimipad_source implements single_item_source {
             $groupid = (int) $row->groupid;
             $entries[] = (object) [
                 'mapjson' => $row->mapjson,
-                'authorname' => $groupid > 0 ? ($groupnames[$groupid] ?? '') : ($names[(int) $row->userid] ?? ''),
+                'authorname' => $groupid > 0
+                    ? ($groupnames[$groupid] ?? get_string('groupdeleted', 'mod_vimipad'))
+                    : ($names[(int) $row->userid] ?? ''),
                 'sourceuserid' => $groupid > 0 ? null : (int) $row->userid,
                 // A group map is joint work: one owner id cannot describe it, so
                 // the contributors travel alongside and the gallery records them.

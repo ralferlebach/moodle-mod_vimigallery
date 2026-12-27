@@ -23,6 +23,7 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once($CFG->libdir . '/completionlib.php');
 
 $id = required_param('id', PARAM_INT);
 
@@ -43,6 +44,9 @@ $event->add_record_snapshot('course', $course);
 $event->add_record_snapshot('vimigallery', $gallery);
 $event->trigger();
 
+$completion = new completion_info($course);
+$completion->set_module_viewed($cm);
+
 $PAGE->set_url('/mod/vimigallery/view.php', ['id' => $cm->id]);
 $PAGE->set_title(format_string($gallery->name));
 $PAGE->set_heading(format_string($course->fullname));
@@ -50,7 +54,6 @@ $PAGE->set_context($context);
 $PAGE->set_activity_record($gallery);
 
 echo $OUTPUT->header();
-echo $OUTPUT->heading(format_string($gallery->name));
 
 if (has_capability('mod/vimigallery:manageitems', $context)) {
     echo html_writer::div(
@@ -71,14 +74,6 @@ if (!empty($gallery->enablecompare)) {
             ['class' => 'btn btn-outline-secondary btn-sm']
         ),
         'mb-3'
-    );
-}
-
-if (!empty($gallery->intro)) {
-    echo $OUTPUT->box(
-        format_module_intro('vimigallery', $gallery, $cm->id),
-        'generalbox mod_introbox',
-        'vimigalleryintro'
     );
 }
 

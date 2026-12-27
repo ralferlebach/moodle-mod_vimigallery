@@ -219,7 +219,7 @@ final class contract_test extends \advanced_testcase {
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
         $features = [
             FEATURE_MOD_INTRO => true, FEATURE_SHOW_DESCRIPTION => true, FEATURE_BACKUP_MOODLE2 => true,
-            FEATURE_COMPLETION_HAS_RULES => true, FEATURE_GRADE_HAS_GRADE => false, FEATURE_COMPLETION_TRACKS_VIEWS => false,
+            FEATURE_COMPLETION_HAS_RULES => true, FEATURE_GRADE_HAS_GRADE => false, FEATURE_COMPLETION_TRACKS_VIEWS => true,
             FEATURE_MOD_PURPOSE => MOD_PURPOSE_CONTENT, 'time travel' => null,
         ];
         foreach ($features as $feature => $expected) {

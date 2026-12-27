@@ -100,6 +100,9 @@ def main():
     if args.ref == 'main':
         print('::warning::No mod_vimipad release is named (VIMIPAD_RELEASE_REF), so its branch main was taken. '
               'A release of this plugin needs a tagged one.')
+    if args.ref == 'development' and os.environ.get('GITHUB_BASE_REF') == 'main':
+        print('::notice::This pull request was tested with the development state of mod_vimipad. '
+              'Merge mod_vimipad first: the push to main is checked against its main branch.')
     line = f'Qualified against mod_vimipad {args.ref} -> {commit}'
     print(line)
     for variable, text in (('GITHUB_STEP_SUMMARY', line), ('GITHUB_OUTPUT', f'sha={commit}')):

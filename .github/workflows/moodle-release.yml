@@ -44,7 +44,10 @@ env:
   # to the tag or commit the release will name. Whatever stands here is resolved
   # to one commit for the whole run, and only a commit with a release tag is
   # accepted when this plugin itself is released.
-  VIMIPAD_REF: ${{ github.event.inputs.vimipad_ref || vars.VIMIPAD_RELEASE_REF || 'main' }}
+  # A pull request from development is tested with the development state of
+  # mod_vimipad, because what belongs together is not on main yet. That says that the
+  # two fit. After the merge the push to main is checked against main or the variable.
+  VIMIPAD_REF: ${{ github.event.inputs.vimipad_ref || vars.VIMIPAD_RELEASE_REF || (github.event_name == 'pull_request' && github.head_ref == 'development' && 'development') || 'main' }}
 
 permissions:
   contents: read
@@ -190,7 +193,7 @@ jobs:
       # those sources would be skipped and still look green.
       - name: Checkout the optional source plugins
         env:
-          PEER_REF: ${{ vars.VIMIPAD_PEER_REF || github.base_ref || github.ref_name }}
+          PEER_REF: ${{ vars.VIMIPAD_PEER_REF || (github.head_ref == 'development' && 'development') || github.base_ref || github.ref_name }}
         run: |
           for peer in qtype_vimipad datafield_vimipad; do
             git clone --quiet "https://github.com/ralferlebach/moodle-$peer.git" "deps/moodle-$peer"

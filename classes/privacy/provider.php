@@ -267,27 +267,7 @@ class provider implements
 
         $DB->delete_records('vimigallery_comment', ['galleryid' => $cm->instance]);
 
-        // Every learner-derived item goes: an individual map (sourceuserid set)
-        // and a group map (sourceuserid null but at least one contributor) both
-        // hold materialised learner work. Only teacher uploads - no owner and no
-        // contributors - survive a context-wide deletion. A null sourceuserid is
-        // not on its own proof that an item is not personal data.
-        $itemids = $DB->get_fieldset_sql(
-            "SELECT DISTINCT i.id
-               FROM {vimigallery_item} i
-          LEFT JOIN {vimigallery_item_user} iu ON iu.itemid = i.id
-              WHERE i.galleryid = :galleryid
-                    AND (i.sourceuserid IS NOT NULL OR iu.id IS NOT NULL)",
-            ['galleryid' => $cm->instance]
-        );
-        if (empty($itemids)) {
-            return;
-        }
-
-        [$insql, $inparams] = $DB->get_in_or_equal($itemids);
-        // Contributor links first, so no row is left pointing at a deleted item.
-        $DB->delete_records_select('vimigallery_item_user', "itemid $insql", $inparams);
-        $DB->delete_records_select('vimigallery_item', "id $insql", $inparams);
+        \mod_vimigallery\local\course_reset::delete_copies((int) $cm->instance);
     }
 
     /**

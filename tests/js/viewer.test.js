@@ -83,7 +83,7 @@ describe('gallery viewer', () => {
         expect(config.getString('known')).toBe('Known');
         expect(config.getString('unknown')).toBeUndefined();
         expect(config.onChange()).toBeUndefined();
-        expect(Ajax.call.mock.calls).toEqual([[[{methodname: 'mod_vimigallery_get_item', args: {cmid: 7, itemid: '11'}}]]]);
+        expect(Ajax.call.mock.calls).toEqual([[[{methodname: 'mod_vimigallery_get_item', args: {cmid: 7, itemid: '11'}}], true, true, false, 60000]]);
         expect(mountValue.mock.calls[1][1].value).toBe('{"n":11}');
     });
 

@@ -349,6 +349,52 @@ final class source_test extends \advanced_testcase {
     }
 
     /**
+     * With separate groups a teacher finds in the gallery exactly those submissions that the
+     * activity itself shows them: of their own groups, and of the members of these.
+     */
+    public function test_vimipad_submissions_in_separate_groups(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['groupmode' => SEPARATEGROUPS, 'groupmodeforce' => 1]);
+        $vimipad = $gen->create_module('vimipad', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('vimipad', $vimipad->id);
+        $users = [];
+        foreach (['A', 'B'] as $name) {
+            $group = $gen->create_group(['courseid' => $course->id, 'name' => "Group $name"]);
+            foreach (['student', 'teacher'] as $role) {
+                $users[$name . $role] = $gen->create_and_enrol($course, $role, ['firstname' => $name . $role]);
+                $gen->create_group_member(['groupid' => $group->id, 'userid' => $users[$name . $role]->id]);
+            }
+            $this->submit($vimipad->id, $users[$name . 'student']->id);
+            $this->submit($vimipad->id, 0, $group->id);
+        }
+        $users['loner'] = $gen->create_and_enrol($course, 'teacher');
+        $users['editor'] = $gen->create_and_enrol($course, 'editingteacher');
+
+        $source = new \mod_vimigallery\source\vimipad_source($cm->id, 'submissions');
+        $seen = function (string $name) use ($source, $users): array {
+            $authors = array_column($source->get_items((int) $users[$name]->id), 'authorname');
+            $this->assertSame($authors, array_column($source->get_outline((int) $users[$name]->id), 'authorname'));
+            return $authors;
+        };
+        foreach (['A', 'B'] as $name) {
+            $own = [fullname($users[$name . 'student']), "Group $name"];
+            $this->assertEqualsCanonicalizing($own, $seen($name . 'teacher'));
+            $this->assertEqualsCanonicalizing($own, $seen($name . 'student'));
+        }
+        $this->assertSame([], $seen('loner'));
+        $this->assertCount(4, $seen('editor'));
+
+        // The group is gone, its work is not.
+        groups_delete_group($group);
+        $this->assertContains(get_string('groupdeleted', 'mod_vimipad'), $seen('editor'));
+        // A copy of a submission that somebody does not see is kept when they refresh.
+        $keys = array_map(static fn(string $id): string => "vp$id", $DB->get_fieldset_select('vimipad_snapshot', 'id', '1 = 1'));
+        $this->assertEqualsCanonicalizing($keys, $source->withheld($keys, (int) $users['Ateacher']->id));
+    }
+
+    /**
      * Reference mode: model solution is shown to graders only.
      *
      * @covers \mod_vimigallery\source\vimipad_source

@@ -112,7 +112,7 @@ describe('arrange page', () => {
         // The element reaches its place only after the event.
         list.appendChild(first);
         jest.runAllTimers();
-        expect(Ajax.call).toHaveBeenCalledWith([{methodname: 'mod_vimigallery_reorder', args: {cmid: 9, itemids: [1, 3]}}]);
+        expect(Ajax.call).toHaveBeenCalledWith([{methodname: 'mod_vimigallery_reorder', args: {cmid: 9, itemids: [1, 3]}}], true, true, false, 60000);
         expect(fail).toHaveBeenCalledWith(Notification.exception);
         jest.useRealTimers();
     });

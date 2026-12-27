@@ -274,14 +274,14 @@ final class edge_cases_test extends \advanced_testcase {
         }
         $gallery = $this->getDataGenerator()->create_module('vimigallery', [
             'course' => $this->course->id, 'vimijson' => $draft, 'intro' => 'Look here', 'showdescription' => 1,
-            'displaymode' => 'inline',
+            'displaymode' => 'course',
         ]);
         $this->assertSame(
             ['upload:a.json' => 'mindmap', 'upload:b.json' => 'conceptmap'],
             $DB->get_records_menu('vimigallery_item', ['galleryid' => $gallery->id], 'sortorder', 'sourcekey, profile')
         );
         $cm = get_fast_modinfo($this->course)->get_cm($gallery->cmid);
-        $this->assertSame('inline', vimigallery_display_mode($cm));
+        $this->assertSame('course', vimigallery_display_mode($cm));
         $info = vimigallery_get_coursemodule_info($DB->get_record('course_modules', ['id' => $gallery->cmid]));
         $this->assertStringContainsString('Look here', $info->content);
     }

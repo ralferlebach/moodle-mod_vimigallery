@@ -194,9 +194,9 @@ class arrange_page {
         $meta = html_writer::tag(
             'span',
             s($item->profile) . ($question === '' ? '' : " · $question"),
-            ['class' => 'text-muted small ml-2']
+            ['class' => 'text-muted small ms-2']
         );
-        $controls = html_writer::tag('span', "$vis $up $down", ['class' => 'vimigallery-arrange-controls float-right']);
+        $controls = html_writer::tag('span', "$vis $up $down", ['class' => 'vimigallery-arrange-controls float-end']);
 
         $rowclass = 'vimigallery-arrange-item list-group-item' . ($item->visible ? '' : ' dimmed_text');
         return html_writer::tag(

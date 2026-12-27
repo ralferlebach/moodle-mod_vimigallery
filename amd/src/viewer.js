@@ -32,6 +32,13 @@ import {buildCommentElement, usesArrowKeys} from 'mod_vimigallery/logic';
 import Notification from 'core/notification';
 
 /**
+ * The longest wait for an answer, in milliseconds. After that it counts as a failure.
+ *
+ * @type {number}
+ */
+const REQUEST_TIMEOUT = 60000;
+
+/**
  * Resolve a mod_vimipad editor string from the preloaded strings.
  *
  * @param {string} key The string key.
@@ -85,7 +92,7 @@ const mountOne = (mount, showtabs, cmid) => {
         Ajax.call([{
             methodname: 'mod_vimigallery_get_item',
             args: {cmid: cmid, itemid: mount.itemid},
-        }])[0].then((item) => {
+        }], true, true, false, REQUEST_TIMEOUT)[0].then((item) => {
             input.value = item.mapjson;
             container.classList.remove('vimigallery-loading');
             mountWith(item.mapjson);
@@ -240,7 +247,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                 Ajax.call([{
                     methodname: 'mod_vimigallery_post_comment',
                     args: {cmid: cmid, itemid: itemid, content: content},
-                }])[0].then((comment) => {
+                }], true, true, false, REQUEST_TIMEOUT)[0].then((comment) => {
                     list.appendChild(buildCommentElement(document, comment));
                     input.value = '';
                     button.disabled = false;

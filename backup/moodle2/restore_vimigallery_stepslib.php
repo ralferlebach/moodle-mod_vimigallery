@@ -59,6 +59,7 @@ class restore_vimigallery_activity_structure_step extends restore_activity_struc
         $data = (object) $data;
         $data->course = $this->get_courseid();
         $data->timemodified = time();
+        vimigallery_clean_settings($data);
         $newid = $DB->insert_record('vimigallery', $data);
         $this->apply_activity_instance($newid);
     }
