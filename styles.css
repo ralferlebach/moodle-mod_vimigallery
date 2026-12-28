@@ -46,3 +46,8 @@
 .vimigallery-loading {
     opacity: 0.5;
 }
+
+/* The two maps of a comparison are scrolled, together if the viewer wants. */
+.vimigallery-compare-pane {
+    overflow: auto;
+}

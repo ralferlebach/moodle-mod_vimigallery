@@ -20,8 +20,7 @@ namespace mod_vimigallery\event;
  * The gallery was viewed.
  *
  * \core\event\course_module_viewed is abstract: each module declares its own
- * subclass naming the table the objectid refers to. view.php used to instantiate
- * the core class directly, which threw on every page view.
+ * subclass naming the table the objectid refers to.
  *
  * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach

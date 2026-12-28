@@ -21,8 +21,9 @@ namespace mod_vimigallery\source;
  *
  * The values of a `datafield_vimipad` field across the database's entries become
  * the gallery's maps. Visibility strictly follows the source database: the viewer
- * must be able to view its entries, unapproved entries are hidden unless the
- * viewer may approve (or owns them), and separate groups are honoured.
+ * must be able to view its entries while it is open, unapproved entries are hidden
+ * unless the viewer may approve (or owns them), others' entries stay hidden until the
+ * viewer has made the required number of their own, and separate groups are honoured.
  *
  * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach
@@ -66,18 +67,56 @@ class datafield_source implements source_interface {
     }
 
     /**
+     * Which of these maps the source still has although it did not list them.
+     *
+     * That is every entry of this database that still has a map in this field.
+     *
+     * @param string[] $keys Item ids that this person did not get.
+     * @param int $userid The person.
+     * @return string[] Those of them that the source still has.
+     */
+    public function withheld(array $keys, int $userid): array {
+        global $DB;
+
+        $ids = [];
+        foreach ($keys as $key) {
+            if (preg_match('/^df(\d+)$/', $key, $match)) {
+                $ids[$key] = (int) $match[1];
+            }
+        }
+        if (!\core_component::get_plugin_directory('datafield', 'vimipad')) {
+            // Without the field type nobody can tell. It may come back.
+            return array_keys($ids);
+        }
+        $cm = get_coursemodule_from_id('data', $this->cmid, 0, false, IGNORE_MISSING);
+        if (!$cm || $ids === []) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_values($ids), SQL_PARAMS_NAMED, 'id');
+        $there = $DB->get_fieldset_sql(
+            "SELECT r.id
+               FROM {data_records} r
+               JOIN {data_fields} f ON f.dataid = r.dataid AND f.id = :fieldid AND f.type = :type
+               JOIN {data_content} c ON c.recordid = r.id AND c.fieldid = f.id
+              WHERE r.id $insql AND r.dataid = :dataid AND " . $DB->sql_isnotempty('data_content', 'c.content', true, true),
+            $params + ['fieldid' => $this->fieldid, 'type' => 'vimipad', 'dataid' => $cm->instance]
+        );
+        return array_keys(array_intersect($ids, $there));
+    }
+
+    /**
      * Resolve the source database module and field, applying every access check.
      *
      * Returns null whenever the source cannot or must not be read: the peer
      * plugin is absent, the module is gone or invisible, the viewer lacks
-     * mod/data:viewentry, or the configured field does not belong to this
-     * database or is not a ViMi Pad field.
+     * mod/data:viewentry, the database is not open, or the configured field does
+     * not belong to this database or is not a ViMi Pad field.
      *
      * @param int $userid The viewer.
-     * @return object|null Object with cm, context and data, or null.
+     * @return object|null Object with cm, context, data and ownonly, or null.
      */
     protected function resolve_source(int $userid) {
-        global $DB;
+        global $CFG, $DB;
 
         // The datafield_vimipad plugin is an optional peer: without it there are
         // no ViMi Pad fields to read, so degrade to empty instead of failing.
@@ -103,10 +142,21 @@ class datafield_source implements source_interface {
             return null;
         }
 
+        $data = $DB->get_record('data', ['id' => $cm->instance], '*', MUST_EXIST);
+
+        // Outside its opening times a database shows nothing to those who do not manage it.
+        require_once($CFG->dirroot . '/mod/data/lib.php');
+        require_once($CFG->dirroot . '/mod/data/locallib.php');
+        $manages = has_capability('mod/data:manageentries', $context, $userid);
+        if (!data_get_time_availability_status($data, $manages)[0]) {
+            return null;
+        }
+
         return (object) [
             'cm' => $cm,
             'context' => $context,
-            'data' => $DB->get_record('data', ['id' => $cm->instance], '*', MUST_EXIST),
+            'data' => $data,
+            'ownonly' => data_get_entries_left_to_view($data, data_numentries($data, $userid), $manages) > 0,
         ];
     }
 
@@ -114,7 +164,7 @@ class datafield_source implements source_interface {
      * Fetch the visible entries for this viewer, newest first and bounded, then
      * restored to chronological order.
      *
-     * @param object $source The resolved source (cm, context, data).
+     * @param object $source The resolved source.
      * @param int $userid The viewer.
      * @return array The entry records.
      */
@@ -140,9 +190,9 @@ class datafield_source implements source_interface {
     }
 
     /**
-     * The approval and group restrictions that apply to this viewer.
+     * The restrictions on entries that apply to this viewer.
      *
-     * @param object $source The resolved source (cm, context, data).
+     * @param object $source The resolved source.
      * @param int $userid The viewer.
      * @return array List of objects with sql and params.
      */
@@ -150,6 +200,11 @@ class datafield_source implements source_interface {
         global $DB;
 
         $clauses = [];
+
+        // Whoever still owes the database entries of their own sees no others.
+        if ($source->ownonly) {
+            $clauses[] = (object) ['sql' => 'r.userid = :contributor', 'params' => ['contributor' => $userid]];
+        }
 
         // Approval: hide unapproved entries unless the viewer may approve them
         // or owns them.
@@ -160,15 +215,14 @@ class datafield_source implements source_interface {
             ];
         }
 
-        // Separate groups: restrict to the viewer's groups (plus group-0 entries)
-        // unless the viewer may access all groups.
+        // Separate groups: restrict to the viewer's groups in this activity (plus group-0
+        // entries) unless the viewer may access all groups.
         $groupmode = groups_get_activity_groupmode($source->cm);
         if ($groupmode != SEPARATEGROUPS || has_capability('moodle/site:accessallgroups', $source->context, $userid)) {
             return $clauses;
         }
 
-        $usergroups = groups_get_user_groups($source->cm->course, $userid);
-        $groupids = $usergroups[0] ?? [];
+        $groupids = array_keys(groups_get_activity_allowed_groups($source->cm, $userid));
         if (empty($groupids)) {
             $clauses[] = (object) ['sql' => 'r.groupid = 0', 'params' => []];
             return $clauses;

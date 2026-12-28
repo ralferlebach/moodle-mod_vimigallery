@@ -1,0 +1,43 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Call to an undefined method base_task\:\:get_activityid\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: ../../backup/moodle2/restore_vimigallery_stepslib.php
+
+		-
+			message: '#^Parameter \#2 \$value of static method core\\output\\html_writer\:\:checkbox\(\) expects string, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../classes/output/renderer.php
+
+		-
+			message: '#^Parameter \#3 \$a of function get_string expects array\|int\|object\|string\|null, float given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../classes/output/renderer.php
+
+		-
+			message: '#^Parameter \#2 \$fields of function groups_get_members expects int, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../classes/source/qtype_source.php
+
+		-
+			message: '#^Parameter \#2 \$type of method xmldb_table\:\:add_index\(\) expects int, false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../db/upgrade.php
+
+		-
+			message: '#^Parameter \#2 \$type of method xmldb_table\:\:add_index\(\) expects int, true given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../db/upgrade.php
+
+		-
+			message: '#^Function vimigallery_get_coursemodule_info\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: ../../lib.php

@@ -28,8 +28,15 @@
 
 
 import Ajax from 'core/ajax';
-import {buildCommentElement} from 'mod_vimigallery/logic';
+import {buildCommentElement, usesArrowKeys} from 'mod_vimigallery/logic';
 import Notification from 'core/notification';
+
+/**
+ * The longest wait for an answer, in milliseconds. After that it counts as a failure.
+ *
+ * @type {number}
+ */
+const REQUEST_TIMEOUT = 60000;
 
 /**
  * Resolve a mod_vimipad editor string from the preloaded strings.
@@ -85,7 +92,7 @@ const mountOne = (mount, showtabs, cmid) => {
         Ajax.call([{
             methodname: 'mod_vimigallery_get_item',
             args: {cmid: cmid, itemid: mount.itemid},
-        }])[0].then((item) => {
+        }], true, true, false, REQUEST_TIMEOUT)[0].then((item) => {
             input.value = item.mapjson;
             container.classList.remove('vimigallery-loading');
             mountWith(item.mapjson);
@@ -144,6 +151,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
         };
     });
     const counter = root.querySelector('[data-vimigallery-current]');
+    const status = root.querySelector('[data-vimigallery-status]');
     const total = mounts.length;
     let current = 0;
     if (total === 0) {
@@ -174,6 +182,9 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
         if (counter) {
             counter.textContent = String(index + 1);
         }
+        if (status) {
+            status.textContent = slides[index].getAttribute('data-vimigallery-spoken') || '';
+        }
         ensureMounted(index);
     };
 
@@ -191,6 +202,9 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
     // Keyboard navigation when the gallery is focused.
     root.setAttribute('tabindex', '0');
     root.addEventListener('keydown', (e) => {
+        if (usesArrowKeys(e.target, root)) {
+            return;
+        }
         if (e.key === 'ArrowLeft') {
             show(current - 1);
         } else if (e.key === 'ArrowRight') {
@@ -233,17 +247,24 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                 if (content === '') {
                     return;
                 }
+                // A button that is switched off loses the focus. Give it back afterwards, unless it is elsewhere by then.
+                const release = () => {
+                    button.disabled = false;
+                    if (!document.activeElement || document.activeElement === document.body) {
+                        button.focus();
+                    }
+                };
                 button.disabled = true;
                 Ajax.call([{
                     methodname: 'mod_vimigallery_post_comment',
                     args: {cmid: cmid, itemid: itemid, content: content},
-                }])[0].then((comment) => {
+                }], true, true, false, REQUEST_TIMEOUT)[0].then((comment) => {
                     list.appendChild(buildCommentElement(document, comment));
                     input.value = '';
-                    button.disabled = false;
+                    release();
                     return comment;
                 }).catch((error) => {
-                    button.disabled = false;
+                    release();
                     Notification.exception(error);
                 });
             });

@@ -60,3 +60,16 @@ users and mints a token. Excellent as a developer tool, unacceptable on a
 production server — which is why `/tests/load` is `export-ignore` in
 `.gitattributes` and never ships in a release package. The downloaded JMeter
 distribution, the k6 binary, `.jtl` results and `itemids.csv` are gitignored.
+
+## Several sources, and the maps of others
+
+```bash
+php mod/vimigallery/tests/load/sources.php 20 100 > /tmp/fixture.json   # groups, concepts per map
+k6 run -e FIXTURE=/tmp/fixture.json -e DURATION=60s mod/vimigallery/tests/load/vimigallery-sources.k6.js
+```
+
+Teachers and students open three galleries: the current maps of all groups, live and as stored copies,
+and a database. They turn some pages, and every student asks for the map of another group by its
+number. `leaks` counts maps somebody got to see without the right to, `errors` everything that is not
+the expected page. Neither has any tolerance. 95 % of the requests of each kind have to stay below
+`MAXMS` (3000). How many queries a page may cost is fixed in `tests/lazyload_test.php`.

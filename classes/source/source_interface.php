@@ -45,10 +45,30 @@ interface source_interface {
      *
      * Each returned item is an stdClass with at least: `mapjson` (string),
      * `profile` (string), `authorname` (string), `sortorder` (int),
-     * `visible` (int) and a stable `id` (int|string) unique within the source.
+     * `visible` (int) and a stable `id` (int|string) unique within the source. Maps
+     * from a quiz also have `questionslot` and `questionversion` (int).
      *
      * @param int|null $userid The viewer, or null for the current user.
      * @return \stdClass[] The visible maps, in display order.
      */
     public function get_items(?int $userid = null): array;
+
+    /**
+     * Which of these maps the source still has although it did not list them.
+     *
+     * The list says what one person gets to see now, and never more than
+     * {@see MAX_ITEMS}. A map can be missing from it because the person may not see
+     * it, because newer ones have pushed it out, or because the source cannot be read
+     * at the moment. None of this means that it is gone, so the gallery keeps its copy
+     * with everything that belongs to it.
+     *
+     * A map is gone only if its origin is: the entry, attempt, question or workspace
+     * was deleted or no longer belongs to this source, or, for a submission, a newer
+     * one that this person may see has taken its place.
+     *
+     * @param string[] $keys Item ids that {@see get_items()} did not return for this person.
+     * @param int $userid The person.
+     * @return string[] Those of them that the source still has.
+     */
+    public function withheld(array $keys, int $userid): array;
 }

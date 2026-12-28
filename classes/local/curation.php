@@ -43,35 +43,37 @@ class curation {
      * @return void
      */
     public static function move(int $galleryid, int $itemid, string $direction): void {
-        global $DB;
+        self::exclusively($galleryid, static function () use ($galleryid, $itemid, $direction): void {
+            global $DB;
 
-        $items = array_values($DB->get_records(
-            'vimigallery_item',
-            ['galleryid' => $galleryid],
-            'sortorder ASC, id ASC'
-        ));
+            $items = array_values($DB->get_records(
+                'vimigallery_item',
+                ['galleryid' => $galleryid],
+                'sortorder ASC, id ASC'
+            ));
 
-        $index = null;
-        foreach ($items as $i => $item) {
-            if ((int) $item->id === $itemid) {
-                $index = $i;
-                break;
+            $index = null;
+            foreach ($items as $i => $item) {
+                if ((int) $item->id === $itemid) {
+                    $index = $i;
+                    break;
+                }
             }
-        }
-        if ($index === null) {
-            return;
-        }
+            if ($index === null) {
+                return;
+            }
 
-        $swap = $direction === self::UP ? $index - 1 : $index + 1;
-        if ($swap < 0 || $swap >= count($items)) {
-            return;
-        }
+            $swap = $direction === self::UP ? $index - 1 : $index + 1;
+            if ($swap < 0 || $swap >= count($items)) {
+                return;
+            }
 
-        $tmp = $items[$index];
-        $items[$index] = $items[$swap];
-        $items[$swap] = $tmp;
+            $tmp = $items[$index];
+            $items[$index] = $items[$swap];
+            $items[$swap] = $tmp;
 
-        self::write_order($items);
+            self::write_order($items);
+        });
     }
 
     /**
@@ -83,11 +85,14 @@ class curation {
      * @return void
      */
     public static function set_visible(int $galleryid, int $itemid, bool $visible): void {
-        global $DB;
-        if (!$DB->record_exists('vimigallery_item', ['id' => $itemid, 'galleryid' => $galleryid])) {
-            return;
-        }
-        $DB->set_field('vimigallery_item', 'visible', $visible ? 1 : 0, ['id' => $itemid]);
+        self::exclusively($galleryid, static function () use ($galleryid, $itemid, $visible): void {
+            global $DB;
+
+            if (!$DB->record_exists('vimigallery_item', ['id' => $itemid, 'galleryid' => $galleryid])) {
+                return;
+            }
+            $DB->set_field('vimigallery_item', 'visible', $visible ? 1 : 0, ['id' => $itemid]);
+        });
     }
 
     /**
@@ -97,13 +102,16 @@ class curation {
      * @return void
      */
     public static function normalise(int $galleryid): void {
-        global $DB;
-        $items = array_values($DB->get_records(
-            'vimigallery_item',
-            ['galleryid' => $galleryid],
-            'sortorder ASC, id ASC'
-        ));
-        self::write_order($items);
+        self::exclusively($galleryid, static function () use ($galleryid): void {
+            global $DB;
+
+            $items = array_values($DB->get_records(
+                'vimigallery_item',
+                ['galleryid' => $galleryid],
+                'sortorder ASC, id ASC'
+            ));
+            self::write_order($items);
+        });
     }
 
     /**
@@ -117,25 +125,42 @@ class curation {
      * @return void
      */
     public static function set_order(int $galleryid, array $itemids): void {
-        global $DB;
-        $existing = $DB->get_records(
-            'vimigallery_item',
-            ['galleryid' => $galleryid],
-            'sortorder ASC, id ASC'
-        );
-        $ordered = [];
-        foreach ($itemids as $id) {
-            $id = (int) $id;
-            if (isset($existing[$id])) {
-                $ordered[$id] = $existing[$id];
+        self::exclusively($galleryid, static function () use ($galleryid, $itemids): void {
+            global $DB;
+
+            $existing = $DB->get_records(
+                'vimigallery_item',
+                ['galleryid' => $galleryid],
+                'sortorder ASC, id ASC'
+            );
+            $ordered = [];
+            foreach ($itemids as $id) {
+                $id = (int) $id;
+                if (isset($existing[$id])) {
+                    $ordered[$id] = $existing[$id];
+                }
             }
-        }
-        foreach ($existing as $id => $row) {
-            if (!isset($ordered[$id])) {
-                $ordered[$id] = $row;
+            foreach ($existing as $id => $row) {
+                if (!isset($ordered[$id])) {
+                    $ordered[$id] = $row;
+                }
             }
-        }
-        self::write_order(array_values($ordered));
+            self::write_order(array_values($ordered));
+        });
+    }
+
+    /**
+     * Do something to the items while nobody else does, a refresh included.
+     *
+     * @param int $galleryid The gallery instance id.
+     * @param callable $work What to do. All of it happens or nothing.
+     * @return void
+     */
+    private static function exclusively(int $galleryid, callable $work): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        vimigallery_exclusively($galleryid, $work);
     }
 
     /**

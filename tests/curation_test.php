@@ -16,6 +16,7 @@
 
 namespace mod_vimigallery;
 
+use mod_vimigallery\local\comment_service;
 use mod_vimigallery\local\curation;
 
 /**
@@ -162,5 +163,50 @@ final class curation_test extends \advanced_testcase {
         $this->setUser($student);
         $this->expectException(\required_capability_exception::class);
         \mod_vimigallery\external\reorder::execute($cm->id, [$ids[0]]);
+    }
+
+    /**
+     * Arranging waits for a refresh and the other way round. Who comes second is told so,
+     * and nothing has changed.
+     */
+    public function test_nobody_arranges_during_a_refresh(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$galleryid, $ids] = $this->make_items(3);
+        $cm = get_coursemodule_from_instance('vimigallery', $galleryid);
+        $stored = fn(): array => [
+            $DB->get_records('vimigallery_item', ['galleryid' => $galleryid]), $DB->count_records('vimigallery_comment'),
+        ];
+        $before = $stored();
+        $changes = [
+            'comment' => fn() => comment_service::post($cm, $ids[0], 2, 'Hi'),
+            'move' => fn() => curation::move($galleryid, $ids[0], curation::DOWN),
+            'visibility' => fn() => curation::set_visible($galleryid, $ids[0], false),
+            'order' => fn() => curation::set_order($galleryid, array_reverse($ids)),
+            'service' => fn() => \mod_vimigallery\external\reorder::execute($cm->id, array_reverse($ids)),
+            'numbers' => fn() => curation::normalise($galleryid),
+        ];
+        // These locks exclude everybody, the same process included.
+        require_once(__DIR__ . '/fixtures/impatient_lock_factory.php');
+        $CFG->lock_factory = fixtures\impatient_lock_factory::class;
+        $lock = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items')->get_lock((string) $galleryid, 0);
+        try {
+            foreach ($changes as $name => $change) {
+                try {
+                    $change();
+                    $this->fail($name . ' got in between.');
+                } catch (\moodle_exception $e) {
+                    $this->assertSame('locktimeout', $e->errorcode, $name);
+                }
+                $this->assertEquals($before, $stored(), $name);
+            }
+        } finally {
+            $lock->release();
+        }
+        foreach ($changes as $change) {
+            $change();
+        }
+        $this->assertNotEquals($before, $stored());
     }
 }

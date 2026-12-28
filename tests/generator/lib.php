@@ -51,4 +51,19 @@ class mod_vimigallery_generator extends testing_module_generator {
 
         return parent::create_instance($record, (array) $options);
     }
+
+    /**
+     * Delete an activity the way the running Moodle version wants it.
+     *
+     * @param int $cmid The course module.
+     */
+    public function delete_activity(int $cmid): void {
+        [$course] = get_course_and_cm_from_cmid($cmid);
+        if (method_exists(\core_courseformat\local\cmactions::class, 'delete')) {
+            // Since Moodle 5.2.
+            \core_courseformat\formatactions::cm($course)->delete($cmid);
+        } else {
+            course_delete_module($cmid);
+        }
+    }
 }

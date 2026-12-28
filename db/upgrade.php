@@ -150,10 +150,8 @@ function xmldb_vimigallery_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026081123) {
-        // A stable identity for the origin record. Comments used to be re-linked
-        // by content hash, which is ambiguous whenever two maps are identical
-        // (empty maps, templates, identical answers) and could move a comment to
-        // the wrong map. The hash stays as an integrity marker only.
+        // A stable identity for the origin record. The content hash is ambiguous
+        // whenever two maps are identical and stays as an integrity marker only.
         $table = new xmldb_table('vimigallery_item');
         $field = new xmldb_field('sourcekey', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'sourceuserid');
         if (!$dbman->field_exists($table, $field)) {
@@ -178,6 +176,54 @@ function xmldb_vimigallery_upgrade($oldversion) {
             $dbman->create_table($table);
         }
         upgrade_mod_savepoint(true, 2026081125, 'vimigallery');
+    }
+
+    if ($oldversion < 2026122401) {
+        // Copies of model solutions from a quiz were known by the version of the
+        // question they came from. Every new version looked like another map, and the
+        // comments on the old one were lost. From now on the question is the identity.
+        $rs = $DB->get_recordset_sql(
+            "SELECT i.id, i.sourcekey
+               FROM {vimigallery_item} i
+               JOIN {vimigallery} g ON g.id = i.galleryid
+              WHERE g.sourcetype = 'qtype' AND i.sourcekey LIKE 'qt%'"
+        );
+        foreach ($rs as $item) {
+            $entryid = $DB->get_field('question_versions', 'questionbankentryid', [
+                'questionid' => (int) substr($item->sourcekey, 2),
+            ]);
+            if ($entryid) {
+                $DB->set_field('vimigallery_item', 'sourcekey', 'qe' . $entryid, ['id' => $item->id]);
+            }
+        }
+        $rs->close();
+        upgrade_mod_savepoint(true, 2026122401, 'vimigallery');
+    }
+
+    if ($oldversion < 2026122402) {
+        // Which question of the quiz a map belongs to, and in which version. Copies made
+        // before get it with their next refresh.
+        $table = new xmldb_table('vimigallery_item');
+        foreach (['questionslot' => 'sourcekey', 'questionversion' => 'questionslot'] as $name => $previous) {
+            $field = new xmldb_field($name, XMLDB_TYPE_INTEGER, '10', null, null, null, null, $previous);
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_mod_savepoint(true, 2026122402, 'vimigallery');
+    }
+
+    if ($oldversion < 2026122701) {
+        // Whose work a stored map is. So far this was read from the people linked to it, and
+        // these links go when somebody asks to be forgotten.
+        $table = new xmldb_table('vimigallery_item');
+        $field = new xmldb_field('learnerwork', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '1', 'questionversion');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        require_once(__DIR__ . '/upgradelib.php');
+        vimigallery_upgrade_learnerwork();
+        upgrade_mod_savepoint(true, 2026122701, 'vimigallery');
     }
 
     return true;

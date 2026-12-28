@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-require(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/../../config.php');
 
 $id = required_param('id', PARAM_INT);
 $course = get_course($id);
@@ -37,7 +37,10 @@ echo $OUTPUT->heading(get_string('modulenameplural', 'mod_vimigallery'));
 
 $instances = get_all_instances_in_course('vimigallery', $course);
 if (empty($instances)) {
-    notice(get_string('nomaps', 'mod_vimigallery'), new moodle_url('/course/view.php', ['id' => $course->id]));
+    $galleries = get_string('modulenameplural', 'mod_vimigallery');
+    echo $OUTPUT->notification(get_string('thereareno', 'moodle', $galleries), 'info', false);
+    echo $OUTPUT->footer();
+    return;
 }
 
 $table = new html_table();

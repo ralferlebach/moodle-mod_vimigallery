@@ -1,0 +1,161 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mod_vimigallery;
+
+use core_external\external_api;
+use mod_vimigallery\external\post_comment;
+
+/**
+ * Tests for commenting through the web service, and for the completion it drives.
+ *
+ * @package    mod_vimigallery
+ * @copyright  2026 Ralf Erlebach
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \mod_vimigallery\external\post_comment
+ * @covers     \mod_vimigallery\completion\custom_completion
+ */
+final class post_comment_test extends \advanced_testcase {
+    /**
+     * A gallery with two uploaded maps.
+     *
+     * @param array $settings Activity settings.
+     * @return array [course, cm, item ids]
+     */
+    private function prepare(array $settings = []): array {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['enablecompletion' => 1]);
+        $module = $gen->create_module('vimigallery', $settings + ['course' => $course->id, 'allowcomments' => 1]);
+        $ids = [];
+        foreach (['Cat', 'Dog'] as $i => $label) {
+            $map = json_encode([
+                'profile' => 'conceptmap', 'nodes' => [['stableid' => 'n1', 'label' => $label]], 'relations' => [],
+            ]);
+            $ids[] = (int) $DB->insert_record('vimigallery_item', (object) [
+                'galleryid' => $module->id, 'sortorder' => $i, 'visible' => 1, 'sourcetype' => 'upload',
+                'profile' => 'conceptmap', 'mapjson' => $map, 'authorname' => "Author <$label>",
+                'contenthash' => sha1($map), 'timecreated' => time(),
+            ]);
+        }
+        return [$course, get_coursemodule_from_instance('vimigallery', $module->id), $ids];
+    }
+
+    /**
+     * A learner's comment is stored under their name and comes back clean.
+     */
+    public function test_comment_is_stored(): void {
+        global $DB;
+        [$course, $cm, $ids] = $this->prepare();
+        $learner = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $this->setUser($learner);
+        $result = external_api::clean_returnvalue(
+            post_comment::execute_returns(),
+            post_comment::execute((int) $cm->id, $ids[1], '  Nice map, a > b  ')
+        );
+        $stored = $DB->get_record('vimigallery_comment', ['id' => $result['id']], '*', MUST_EXIST);
+        $this->assertEquals($learner->id, $stored->userid);
+        $this->assertEquals($ids[1], $stored->itemid);
+        $this->assertSame('Nice map, a > b', $stored->content);
+        $this->assertSame($stored->content, $result['content']);
+        $this->assertSame(fullname($learner), $result['authorname']);
+    }
+
+    /**
+     * Every refusal leaves no comment behind.
+     *
+     * @dataProvider refusals
+     * @param string $case What is wrong.
+     * @param string $errorcode The expected error.
+     */
+    public function test_refused(string $case, string $errorcode): void {
+        global $DB;
+        [$course, $cm, $ids] = $this->prepare($case === 'comments off' ? ['allowcomments' => 0] : []);
+        $gen = $this->getDataGenerator();
+        $user = $case === 'outsider' ? $gen->create_user() : $gen->create_and_enrol($course, 'student');
+        $context = \context_module::instance($cm->id);
+        $itemid = $ids[0];
+        $content = 'Text';
+        $studentrole = $DB->get_field('role', 'id', ['shortname' => 'student']);
+        switch ($case) {
+            case 'no right to comment':
+                assign_capability('mod/vimigallery:comment', CAP_PROHIBIT, $studentrole, $context->id, true);
+                break;
+            case 'no right to view':
+                assign_capability('mod/vimigallery:view', CAP_PROHIBIT, $studentrole, $context->id, true);
+                break;
+            case 'hidden map':
+                $DB->set_field('vimigallery_item', 'visible', 0, ['id' => $itemid]);
+                break;
+            case 'map of another gallery':
+                $other = $gen->create_module('vimigallery', ['course' => $course->id]);
+                $DB->set_field('vimigallery_item', 'galleryid', $other->id, ['id' => $itemid]);
+                break;
+            case 'empty':
+                $content = "  \n ";
+                break;
+            case 'markup':
+                $content = 'Look <script>alert(1)</script>';
+                break;
+        }
+        $this->setUser($user);
+        try {
+            post_comment::execute((int) $cm->id, $itemid, $content);
+            $this->fail('The comment went through.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame($errorcode, $e->errorcode);
+        }
+        $this->assertSame(0, $DB->count_records('vimigallery_comment'));
+    }
+
+    /**
+     * What may be wrong with a comment.
+     *
+     * @return array
+     */
+    public static function refusals(): array {
+        return [
+            'comments off' => ['comments off', 'commentsdisabled'],
+            'outsider' => ['outsider', 'requireloginerror'],
+            'no right to comment' => ['no right to comment', 'nopermissions'],
+            'no right to view' => ['no right to view', 'requireloginerror'],
+            'hidden map' => ['hidden map', 'invaliditem'],
+            'map of another gallery' => ['map of another gallery', 'invaliditem'],
+            'empty' => ['empty', 'emptycomment'],
+            'markup' => ['markup', 'invalidparameter'],
+        ];
+    }
+
+    /**
+     * The activity is complete once the required number of comments is written.
+     */
+    public function test_comments_complete_the_activity(): void {
+        [$course, $cm, $ids] = $this->prepare([
+            'completion' => COMPLETION_TRACKING_AUTOMATIC, 'completioncommentsmin' => 2,
+        ]);
+        $learner = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $this->setUser($learner);
+        $state = function () use ($course, $cm, $learner): int {
+            $info = get_fast_modinfo($course, $learner->id)->get_cm($cm->id);
+            return (int) (new \completion_info($course))->get_data($info, false, $learner->id)->completionstate;
+        };
+        post_comment::execute((int) $cm->id, $ids[0], 'One');
+        $this->assertSame(COMPLETION_INCOMPLETE, $state());
+        post_comment::execute((int) $cm->id, $ids[1], 'Two');
+        $this->assertSame(COMPLETION_COMPLETE, $state());
+    }
+}

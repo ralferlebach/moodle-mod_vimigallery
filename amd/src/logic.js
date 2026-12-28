@@ -48,6 +48,18 @@ export const coupleScroll = (a, b) => {
 };
 
 /**
+ * Whether a key press belongs to the element it was made in, so that the album
+ * must not react to it: arrow keys move the cursor in a comment box, change the
+ * choice in a menu and move the selection in a map.
+ *
+ * @param {Element} target The element that has the focus.
+ * @param {Element} root The album.
+ * @return {boolean} True if the album should leave the key alone.
+ */
+export const usesArrowKeys = (target, root) => target !== root
+    && target.closest('input, textarea, select, [contenteditable="true"], .vimigallery-editor') !== null;
+
+/**
  * Build a comment list item from a comment object. Uses textContent throughout,
  * so author names and comment bodies cannot inject markup.
  *

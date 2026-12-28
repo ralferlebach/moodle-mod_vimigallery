@@ -71,17 +71,15 @@ class get_item extends external_api {
         $cminfo = get_fast_modinfo($course)->get_cm($cm->id);
         $gallery = new \mod_vimigallery\output\gallery($cminfo);
 
-        foreach ($gallery->get_items() as $item) {
-            if ((string) $item->id === (string) $params['itemid']) {
-                return [
-                    'itemid' => (string) $item->id,
-                    'profile' => (string) $item->profile,
-                    'mapjson' => (string) $item->mapjson,
-                ];
-            }
+        $item = $gallery->get_item((string) $params['itemid']);
+        if ($item === null) {
+            throw new \moodle_exception('invaliditem', 'mod_vimigallery');
         }
-
-        throw new \moodle_exception('invaliditem', 'mod_vimigallery');
+        return [
+            'itemid' => (string) $item->id,
+            'profile' => (string) $item->profile,
+            'mapjson' => (string) $item->mapjson,
+        ];
     }
 
     /**

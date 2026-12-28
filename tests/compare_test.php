@@ -25,6 +25,7 @@ use mod_vimigallery\output\compare;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\output\compare
+ * @covers     \mod_vimigallery\output\renderer
  */
 final class compare_test extends \advanced_testcase {
     /**
@@ -127,6 +128,23 @@ final class compare_test extends \advanced_testcase {
     }
 
     /**
+     * Which map is left and which is right makes no difference, even if only one of
+     * them has relations.
+     */
+    public function test_similarity_has_no_direction(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$cminfo, $id1, $id2] = $this->make('Animal');
+        $map = json_decode($this->map('Animal'), true);
+        $map['relations'] = [];
+        $DB->set_field('vimigallery_item', 'mapjson', json_encode($map), ['id' => $id2]);
+        $there = (new compare($cminfo, $id1, $id2))->similarity();
+        $back = (new compare($cminfo, $id2, $id1))->similarity();
+        $this->assertEqualsWithDelta(0.4, $there, 0.0001);
+        $this->assertSame($there, $back);
+    }
+
+    /**
      * With only one side chosen, no similarity is produced.
      *
      * @return void
@@ -138,5 +156,66 @@ final class compare_test extends \advanced_testcase {
         $compare = new compare($cminfo, $id1, '');
         $this->assertNull($compare->get_right());
         $this->assertNull($compare->similarity());
+    }
+
+    /**
+     * Names in the menus are text, whatever an uploaded file gives as its author.
+     */
+    public function test_names_are_escaped(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$cminfo, $id1, $id2] = $this->make();
+        $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $cminfo->instance]);
+        $DB->set_field('vimigallery_item', 'authorname', '</select><script>alert(1)</script>', ['id' => $id1]);
+        $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
+        foreach ([[$id1, $id2], ['', '']] as [$left, $right]) {
+            $html = $PAGE->get_renderer('mod_vimigallery')->render(new compare($cminfo, $left, $right));
+            $this->assertStringNotContainsString('<script>alert(1)', $html);
+            $this->assertStringContainsString('&lt;/select&gt;', $html);
+        }
+    }
+
+    /**
+     * With author names switched off, neither the menus nor the maps nor the web
+     * service give a name away.
+     */
+    public function test_names_stay_hidden(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$cminfo, $id1, $id2] = $this->make();
+        $map = json_decode($this->map('Animal'));
+        $map->author = 'Ann Author';
+        // The same name of the field, written in two ways.
+        $plain = json_encode($map);
+        $escaped = str_replace('"author"', '"\\u0061uth\\u006fr"', $plain);
+        $this->assertEquals(json_decode($plain), json_decode($escaped));
+        $this->assertStringNotContainsString('"author"', $escaped);
+        foreach ([$id1 => $escaped, $id2 => $plain] as $id => $json) {
+            $DB->update_record('vimigallery_item', (object) [
+                'id' => $id, 'authorname' => 'Ann Author', 'mapjson' => $json,
+            ]);
+        }
+        $PAGE->set_url('/mod/vimigallery/compare.php', ['id' => $cminfo->id]);
+        $render = fn(): string => $PAGE->get_renderer('mod_vimigallery')->render(new compare($cminfo, $id1, $id2));
+
+        $html = $render();
+        $this->assertStringNotContainsString('Ann Author', $html);
+        foreach ([1, 2] as $number) {
+            // In both menus and above its map.
+            $this->assertSame(3, substr_count($html, '>' . get_string('mapn', 'mod_vimigallery', $number) . '<'));
+        }
+        foreach ([$id1, $id2] as $id) {
+            $answer = external\get_item::execute((int) $cminfo->id, $id);
+            $this->assertStringNotContainsString('Ann Author', json_encode($answer));
+            $this->assertStringContainsString('Animal', json_encode($answer));
+        }
+        $album = $PAGE->get_renderer('mod_vimigallery')->render(new output\gallery($cminfo));
+        $this->assertStringContainsString('data-', $album);
+        $this->assertStringNotContainsString('Ann Author', $album);
+
+        $DB->set_field('vimigallery', 'showauthors', 1, ['id' => $cminfo->instance]);
+        $this->assertSame(6, substr_count($render(), '>Ann Author<'));
     }
 }

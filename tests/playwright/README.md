@@ -45,3 +45,14 @@ no test runs.
 For a release-candidate run, either merge the matching mod_vimipad first, or pin
 `VIMIPAD_REF` (workflow input or the `VIMIPAD_REF` variable) to a tag/SHA that
 provides the required build.
+
+## Accessibility (a11y.spec.ts)
+
+| Story | Checks |
+|---|---|
+| X0 | control: an unnamed button added on purpose is reported |
+| X1 | no violation of the WCAG 2.2 A and AA rules that axe can check |
+| X2 | the main task can be done with the keyboard alone |
+| X3 | the page stays usable at 200 % zoom, without scrolling sideways |
+
+An automatic check finds only part of all barriers. A clean result is no statement of conformance.

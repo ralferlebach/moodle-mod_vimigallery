@@ -30,6 +30,8 @@ export default defineConfig({
         ? [['github'], ['html', {open: 'never'}], ['list']]
         : [['html', {open: 'never'}], ['list']],
     use: {
+        // Moodle 5 scrolls smoothly; a page still moving under the pointer is not what the stories test.
+        contextOptions: {reducedMotion: 'reduce'},
         baseURL,
         // Record every run, success included, so the report shows real usage.
         video: 'on',

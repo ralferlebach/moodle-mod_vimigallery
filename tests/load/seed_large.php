@@ -37,6 +37,15 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+
+// A tool for the command line only. This stands before everything else, so a copy
+// in a site installed from a Git checkout neither runs nor says anything on the web.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit(1);
+}
+
 define('CLI_SCRIPT', true);
 
 require(__DIR__ . '/../../../../config.php');
@@ -155,8 +164,7 @@ for ($i = 0; $i < $items; $i++) {
 }
 $DB->insert_records('vimigallery_item', $rows);
 
-// A comment on every item, so the page's comment loader is exercised at scale
-// (this is the path that used to cost two queries per map).
+// A comment on every item, so the page's comment loader is exercised at scale.
 $itemids = $DB->get_fieldset_select('vimigallery_item', 'id', 'galleryid = ?', [$galleryid]);
 $commentrows = [];
 foreach ($itemids as $itemid) {
