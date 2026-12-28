@@ -146,8 +146,7 @@ foreach ([['Water cycle', 'a'], ['Food web', 'b']] as $i => $pair) {
 // A second gallery holding one map in exactly the shape a submitted snapshot
 // has, for the display story: the positions decoded under "layout" in the v1
 // layout format, and the relation fields as the database returns them, so the
-// direction is the string "1". A gallery once redrew such a map with an invented
-// layout and without arrowheads. The three nodes sit on one horizontal line,
+// direction is the string "1". The three nodes sit on one horizontal line,
 // which no fallback layout would produce.
 $display = add_moduleinfo((object) [
     'modulename' => 'vimigallery',

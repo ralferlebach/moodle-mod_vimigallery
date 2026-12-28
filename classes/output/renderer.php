@@ -91,9 +91,9 @@ class renderer extends plugin_renderer_base {
             [
                 'id' => $rootid,
                 'data-vimigallery' => '1',
-                // It takes the focus for the arrow keys, so it needs a name.
+                // Focusable for the arrow keys, so it needs a name.
                 'role' => 'group',
-                'aria-label' => format_string($gallery->instance->name),
+                'aria-label' => format_string($gallery->instance->name, true, ['escape' => false]),
             ]
         );
     }
@@ -135,9 +135,7 @@ class renderer extends plugin_renderer_base {
             'value' => $inline ? (string) $item->mapjson : '',
         ]);
 
-        // A floor, so the page does not jump while the map loads, but no fixed
-        // height: the editor is taller than its canvas and would cover the album's
-        // buttons below it.
+        // No fixed height: the editor is taller than its canvas and would cover the buttons below.
         $containerattrs = [
             'id' => $baseid . '_editor',
             'class' => 'vimigallery-editor',
@@ -149,7 +147,7 @@ class renderer extends plugin_renderer_base {
             $containerattrs['data-itemid'] = (string) $item->id;
         }
 
-        // What is said when somebody turns to this map: the same as can be seen above it.
+        // Read out when somebody turns to this map.
         $spoken = [get_string('mapn', 'mod_vimigallery', $index + 1)];
         $slidebody = '';
         if ($gallery->show_authors() && $item->authorname !== '') {
@@ -213,7 +211,7 @@ class renderer extends plugin_renderer_base {
             html_writer::span('1', '', ['data-vimigallery-current' => '1']) . ' / ' . $total,
             'vimigallery-counter mx-2'
         );
-        // Read out by a screen reader when the text changes. Empty until somebody turns a page.
+        // Filled by the viewer when somebody turns to another map.
         $status = html_writer::div('', 'sr-only visually-hidden', ['role' => 'status', 'data-vimigallery-status' => '1']);
         return html_writer::div(
             $prev . $counter . $next . $status,
@@ -244,7 +242,6 @@ class renderer extends plugin_renderer_base {
         $listhtml = html_writer::tag('ul', $list, [
             'class' => 'vimigallery-comments list-unstyled',
             'data-comments-for' => $itemid,
-            // A comment that has been posted is read out.
             'aria-live' => 'polite',
         ]);
 

@@ -117,7 +117,7 @@ final class lib_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $module = $this->getDataGenerator()->create_module(
             'vimigallery',
-            ['course' => $course->id, 'showauthors' => 1]
+            ['course' => $course->id, 'showauthors' => 1, 'name' => 'Water & ice']
         );
 
         $map = '{"profile":"conceptmap","nodes":[{"stableid":"a","label":"Root"}],"relations":[]}';
@@ -150,7 +150,7 @@ final class lib_test extends \advanced_testcase {
         $this->assertStringContainsString('Author 0', $html);
 
         // What a screen reader says: the name of the album, and which map somebody has turned to.
-        $this->assertStringContainsString('role="group" aria-label="' . s($module->name) . '"', $html);
+        $this->assertStringContainsString('role="group" aria-label="Water &amp; ice"', $html);
         $this->assertMatchesRegularExpression('~<div[^>]* role="status"[^>]*></div>~', $html);
         $this->assertStringContainsString('data-vimigallery-spoken="Map 2, Author 1"', $html);
 

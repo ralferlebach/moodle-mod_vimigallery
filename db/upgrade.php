@@ -150,10 +150,8 @@ function xmldb_vimigallery_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026081123) {
-        // A stable identity for the origin record. Comments used to be re-linked
-        // by content hash, which is ambiguous whenever two maps are identical
-        // (empty maps, templates, identical answers) and could move a comment to
-        // the wrong map. The hash stays as an integrity marker only.
+        // A stable identity for the origin record. The content hash is ambiguous
+        // whenever two maps are identical and stays as an integrity marker only.
         $table = new xmldb_table('vimigallery_item');
         $field = new xmldb_field('sourcekey', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'sourceuserid');
         if (!$dbman->field_exists($table, $field)) {

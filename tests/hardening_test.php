@@ -202,9 +202,8 @@ final class hardening_test extends \advanced_testcase {
     /**
      * Two byte-identical maps keep their own comments across a rebuild.
      *
-     * Comments used to be re-linked by content hash, which cannot tell identical
-     * maps apart - empty maps, a shared template, identical answers - and could
-     * therefore move a comment onto someone else's map.
+     * A content hash cannot tell identical maps apart - empty maps, a shared
+     * template, identical answers.
      *
      * @return void
      */

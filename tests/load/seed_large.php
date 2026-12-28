@@ -164,8 +164,7 @@ for ($i = 0; $i < $items; $i++) {
 }
 $DB->insert_records('vimigallery_item', $rows);
 
-// A comment on every item, so the page's comment loader is exercised at scale
-// (this is the path that used to cost two queries per map).
+// A comment on every item, so the page's comment loader is exercised at scale.
 $itemids = $DB->get_fieldset_select('vimigallery_item', 'id', 'galleryid = ?', [$galleryid]);
 $commentrows = [];
 foreach ($itemids as $itemid) {
