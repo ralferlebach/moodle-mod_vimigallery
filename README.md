@@ -128,6 +128,21 @@ In static mode the gallery keeps a copy taken when you saved the activity, which
 usable as a record: the album stays as it was even if the underlying maps keep changing. That copy
 can be refreshed from the source at any time.
 
+**Saving a copy publishes it.** This is the difference that matters most when you choose a mode:
+
+| | Live | Static or snapshot |
+|---|---|---|
+| Whose rights decide which maps are in the album? | Those of each reader, at the moment of reading. | Those of the person who saves or refreshes the gallery. |
+| Who sees them? | Each reader sees only what the source activity would show them. | Everybody who may open the gallery sees all of them. |
+| Model solutions | Only for people who may grade in the source activity. | For everybody who may open the gallery. |
+| Submissions, quiz answers and database entries | Rules of the source apply: groups, approval of entries, review options of the quiz. | These rules are not applied again. Copies of all groups and of entries not yet approved are visible, if the person who saved the gallery could see them. |
+| Working state of a ViMi Pad activity | Rules of the source apply. | Rules of the source still apply to every reader. Nobody has handed these maps in, so a copy does not publish them. |
+
+So use a saved copy to show results on purpose, for example model solutions after an exam. If the
+right time has not come yet, restrict access to the gallery or hide it. A restriction also holds back
+the maps, names and comments of a gallery that is embedded in the course page. To keep single maps
+back, hide them on the page for arranging the gallery.
+
 Rendering goes through the activity's embeddable read-only editor, so a map looks here exactly as it
 does in the editor, including its diagram form, and nothing on this page can modify it.
 

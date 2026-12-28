@@ -121,12 +121,21 @@ test.describe('mod_vimigallery - Student stories', () => {
     });
 
     // S3: the second map is not in the page; it is fetched when it is needed.
+    // Labels are text in both, whatever they contain.
     test('S3 - the next map is fetched and is a different one', async ({page}) => {
+        const markup = ' detail <img src="x" onerror="window.vimiattack = 1"> & a<b';
+        const harmless = async (title: string) => {
+            await expect(nodeIn(page, title + markup)).toBeVisible({timeout: 30_000});
+            await expect(page.locator('img[src="x"]')).toHaveCount(0);
+            expect(await page.evaluate(() => (window as unknown as {vimiattack?: number}).vimiattack)).toBeUndefined();
+        };
         await login(page, env.baseURL, env.student);
         await openGallery(page, galleryUrl(env));
         await expect(nodeIn(page, 'Water cycle')).toBeVisible({timeout: 30_000});
+        await harmless('Water cycle');
         await page.locator('[data-vimigallery-next]').click();
         await expect(nodeIn(page, 'Food web')).toBeVisible({timeout: 30_000});
+        await harmless('Food web');
         await expect(page.locator('[data-vimigallery-current]')).toHaveText('2');
         await expect(slide(page).locator('.vimipad-canvas-node', {hasText: 'Water cycle'})).toHaveCount(0);
         await page.locator('.vimigallery').press('ArrowLeft');

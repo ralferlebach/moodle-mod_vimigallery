@@ -28,6 +28,17 @@ namespace mod_vimigallery\source;
  */
 interface single_item_source extends source_interface {
     /**
+     * The maps {@see source_interface::get_items()} would return, as far as an overview needs them.
+     *
+     * The first item is complete. The others can have an empty `mapjson`, and `contributors`
+     * can be missing.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass[] The items in the same order.
+     */
+    public function get_outline(?int $userid = null): array;
+
+    /**
      * One of the maps {@see source_interface::get_items()} would return.
      *
      * The same access rules apply: a map the viewer may not see does not exist.

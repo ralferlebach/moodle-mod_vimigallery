@@ -326,6 +326,92 @@ final class quiz_source_test extends \advanced_testcase {
     }
 
     /**
+     * The answers are read straight from the database. They are those that the question engine
+     * knows: the last one of each place in the quiz, also if it was saved in the background.
+     * What the list does not show cannot be asked for directly either.
+     */
+    public function test_answers_are_those_of_the_question_engine(): void {
+        global $DB;
+        $gen = $this->getDataGenerator();
+        $learner = (int) $gen->create_and_enrol($this->course, 'student')->id;
+        $other = (int) $gen->create_and_enrol($this->course, 'student')->id;
+        foreach (['one', 'two', 'three'] as $name) {
+            quiz_add_quiz_question($this->question($name)->id, $this->quiz);
+        }
+        $attempt = $this->attempt($learner, [1 => ['answer' => self::map('a')], 2 => ['answer' => self::map('b')], 3 => []]);
+        $id = $attempt->get_attemptid();
+        $usage = $attempt->get_uniqueid();
+        $engine = function () use ($usage, $id): array {
+            $quba = \question_engine::load_questions_usage_by_activity($usage);
+            $answers = [];
+            foreach ($quba->get_slots() as $slot) {
+                $map = (string) $quba->get_question_attempt($slot)->get_last_qt_var('answer');
+                if ($map !== '') {
+                    $answers["qa{$id}_$slot"] = json_decode($map)->nodes[0]->label;
+                }
+            }
+            return $answers;
+        };
+        // The number of the step, and what is in it. Later steps come first, then one saved in the background.
+        $questionattempt = $DB->get_field('question_attempts', 'id', ['questionusageid' => $usage, 'slot' => 1]);
+        $steps = $DB->count_records('question_attempt_steps', ['questionattemptid' => $questionattempt]);
+        $add = function (int $number, string $label) use ($DB, $questionattempt, $learner): void {
+            $stepid = $DB->insert_record('question_attempt_steps', (object) [
+                'questionattemptid' => $questionattempt, 'sequencenumber' => $number, 'state' => 'complete',
+                'timecreated' => time(), 'userid' => $learner,
+            ]);
+            $DB->insert_record('question_attempt_step_data', (object) [
+                'attemptstepid' => $stepid, 'name' => 'answer', 'value' => self::map($label),
+            ]);
+        };
+        $expected = ["qa{$id}_1" => 'a', "qa{$id}_2" => 'b'];
+        $changes = [
+            [0, '', 'a'],
+            [-1, 'saved before the last step', 'a'],
+            [-$steps - 1, 'saved in the background', 'saved in the background'],
+            [$steps, 'another step', 'saved in the background'],
+            [$steps + 1, 'the last step', 'the last step'],
+        ];
+        foreach ($changes as [$number, $label, $shown]) {
+            if ($number !== 0) {
+                $add($number, $label);
+            }
+            $expected["qa{$id}_1"] = $shown;
+            $this->assertSame($expected, $this->shown('submissions'), $label);
+            if ($number !== -1) {
+                // The engine takes only one step saved in the background into account.
+                $this->assertSame($expected, $engine(), $label);
+            }
+            $DB->delete_records('question_attempt_steps', ['questionattemptid' => $questionattempt, 'sequencenumber' => -1]);
+        }
+
+        $source = new qtype_source((int) $this->quiz->cmid, 'submissions');
+        $label = fn(string $key, int $userid): ?string =>
+            json_decode($source->get_item($key, $userid)->mapjson ?? 'null')?->nodes[0]->label;
+        $this->assertSame('b', $label("qa{$id}_2", $learner));
+        $this->assertSame('b', $label("qa{$id}_2", 2));
+        $this->assertNull($source->get_item("qa{$id}_2", $other));
+        foreach (["qa{$id}_3", "qa{$id}", "qa0_1", "qe1", "xqa{$id}_1", '1', ''] as $none) {
+            $this->assertNull($source->get_item($none, 2), $none);
+        }
+        $DB->set_field('quiz', 'reviewattempt', 0, ['id' => $this->quiz->id]);
+        $this->assertNull($source->get_item("qa{$id}_2", $learner));
+        $this->assertSame([], $source->get_outline($learner));
+        $DB->set_field('quiz_attempts', 'state', 'inprogress', ['id' => $id]);
+        $this->assertNull($source->get_item("qa{$id}_2", 2));
+
+        // Solutions one by one, for graders only.
+        $source = new qtype_source((int) $this->quiz->cmid, 'reference');
+        $solutions = $source->get_items();
+        $this->assertCount(3, $solutions);
+        foreach ($solutions as $solution) {
+            $this->assertSame($solution->mapjson, $source->get_item($solution->id)->mapjson);
+            $this->assertNull($source->get_item($solution->id, $learner));
+        }
+        $this->assertNull($source->get_item('qe0'));
+    }
+
+    /**
      * Separate groups count within the grouping of the quiz, as in its reports.
      */
     public function test_groups_outside_the_grouping(): void {

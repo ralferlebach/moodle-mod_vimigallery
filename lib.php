@@ -362,7 +362,8 @@ function vimigallery_exclusively(int $galleryid, callable $work): mixed {
 
     $lock = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items')->get_lock((string) $galleryid, 10);
     if (!$lock) {
-        throw new moodle_exception('locktimeout');
+        // With its full name: an exception takes 'moodle' for the component of error messages.
+        throw new moodle_exception('locktimeout', 'core_moodle');
     }
     try {
         $transaction = $DB->start_delegated_transaction();
@@ -718,11 +719,22 @@ function vimigallery_cm_info_dynamic(cm_info $cm) {
  * @return void
  */
 function vimigallery_cm_info_view(cm_info $cm) {
+    global $PAGE, $USER;
+
     if (vimigallery_display_mode($cm) !== 'course') {
         return;
     }
+    // Moodle also asks for activities it only announces on the course page, with the reason why
+    // they are not available. The maps, names and comments are for those who may open the
+    // gallery. They are read with the rights of the current user, so for nobody else.
+    if (
+        (int) $cm->get_modinfo()->get_user_id() !== (int) $USER->id
+        || !$cm->uservisible
+        || !has_capability('mod/vimigallery:view', $cm->context)
+    ) {
+        return;
+    }
 
-    global $PAGE;
     $output = new \mod_vimigallery\output\gallery($cm);
     $html = $PAGE->get_renderer('mod_vimigallery')->render($output);
     $cm->set_content($html, true);

@@ -274,6 +274,57 @@ final class source_limit_test extends \advanced_testcase {
     }
 
     /**
+     * Turning to one map of a live gallery reads this map and not all, however many there are.
+     * Every way to a map leads to the same one.
+     *
+     * @dataProvider source_provider
+     * @param string $kind The source.
+     */
+    public function test_one_map_costs_the_same_among_many(string $kind): void {
+        global $DB;
+        $settings = $this->prepare($kind);
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+            'course' => $this->course->id, 'freshness' => 'live',
+        ]);
+        $source = vimigallery_make_source($gallery);
+        $count = 0;
+        $reads = [];
+        foreach ([1, 20, source_interface::MAX_ITEMS] as $total) {
+            $this->add($kind, $total - $count, 1000 + $count);
+            $count = $total;
+            $listed = $source->get_items();
+            $this->assertCount($total, $listed);
+            $cm = get_fast_modinfo($this->course)->get_cm($gallery->cmid);
+            $outline = $one = null;
+            $ways = [
+                'outline' => function () use ($cm, &$outline): void {
+                    $outline = (new output\gallery($cm))->get_outline();
+                },
+                'one' => function () use ($cm, $listed, &$one): void {
+                    $one = (new output\gallery($cm))->get_item((string) end($listed)->id);
+                },
+            ];
+            foreach ($ways as $name => $way) {
+                $before = $DB->perf_get_reads();
+                $way();
+                $reads[$name][$total] = $DB->perf_get_reads() - $before;
+            }
+            $this->assertSame(array_column($listed, 'id'), array_column($outline, 'id'));
+            $this->assertSame(array_column($listed, 'profile'), array_column($outline, 'profile'));
+            $this->assertSame($listed[0]->mapjson, $outline[0]->mapjson);
+            $this->assertSame(end($listed)->mapjson, $one->mapjson);
+            if ($kind === 'qtype') {
+                // Only the first map comes with the list, and only one with a direct request.
+                $this->assertCount(1, array_filter(array_column($outline, 'mapjson')));
+            }
+        }
+        foreach ($reads as $name => $numbers) {
+            $this->assertLessThanOrEqual($numbers[1], $numbers[source_interface::MAX_ITEMS], "$name: " . json_encode($reads));
+            $this->assertLessThanOrEqual(20, max($numbers), "$name: " . json_encode($reads));
+        }
+    }
+
+    /**
      * Make Moodle forget an installed plugin until core_component is reset.
      *
      * @param string $type The kind of plugin.

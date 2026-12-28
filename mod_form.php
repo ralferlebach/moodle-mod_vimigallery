@@ -198,8 +198,12 @@ class mod_vimigallery_mod_form extends moodleform_mod {
             $defaultvalues['vimijson'] = $draftitemid;
         }
         $this->preset_source_selectors($defaultvalues);
-        $defaultvalues['completioncommentsenabled'] =
-            !empty($defaultvalues['completioncommentsmin']) ? 1 : 0;
+        $suffix = $this->get_suffix();
+        $minimum = 'completioncommentsmin' . $suffix;
+        $defaultvalues['completioncommentsenabled' . $suffix] = empty($defaultvalues[$minimum]) ? 0 : 1;
+        if (empty($defaultvalues[$minimum])) {
+            $defaultvalues[$minimum] = 1;
+        }
     }
 
     /**
@@ -270,30 +274,26 @@ class mod_vimigallery_mod_form extends moodleform_mod {
     /**
      * Add the comment-count completion rule.
      *
+     * The same rule appears in the forms for default and bulk completion. There the names
+     * of all elements carry a suffix.
+     *
      * @return string[] The names of the added rule group elements.
      */
     public function add_completion_rules() {
         $mform = $this->_form;
+        $suffix = $this->get_suffix();
+        $enabled = 'completioncommentsenabled' . $suffix;
+        $minimum = 'completioncommentsmin' . $suffix;
+        $groupname = 'completioncommentsgroup' . $suffix;
         $group = [
-            $mform->createElement(
-                'checkbox',
-                'completioncommentsenabled',
-                '',
-                get_string('completioncomments', 'mod_vimigallery')
-            ),
-            $mform->createElement('text', 'completioncommentsmin', '', ['size' => 3]),
+            $mform->createElement('checkbox', $enabled, '', get_string('completioncomments', 'mod_vimigallery')),
+            $mform->createElement('text', $minimum, '', ['size' => 3]),
         ];
-        $mform->setType('completioncommentsmin', PARAM_INT);
-        $mform->addGroup(
-            $group,
-            'completioncommentsgroup',
-            get_string('completioncommentsgroup', 'mod_vimigallery'),
-            [' '],
-            false
-        );
-        $mform->hideIf('completioncommentsmin', 'completioncommentsenabled', 'notchecked');
-        $mform->setDefault('completioncommentsmin', 1);
-        return ['completioncommentsgroup'];
+        $mform->setType($minimum, PARAM_INT);
+        $mform->addGroup($group, $groupname, get_string('completioncommentsgroup', 'mod_vimigallery'), [' '], false);
+        $mform->hideIf($minimum, $enabled, 'notchecked');
+        $mform->setDefault($minimum, 1);
+        return [$groupname];
     }
 
     /**
@@ -303,26 +303,32 @@ class mod_vimigallery_mod_form extends moodleform_mod {
      * @return bool True if the comment rule is active.
      */
     public function completion_rule_enabled($data) {
-        return !empty($data['completioncommentsenabled']) && $data['completioncommentsmin'] > 0;
+        $suffix = $this->get_suffix();
+        return !empty($data['completioncommentsenabled' . $suffix]) && $data['completioncommentsmin' . $suffix] > 0;
     }
 
     /**
-     * Normalise completion data on submit.
+     * Turn the checkbox and the number of the comment rule into the stored number.
      *
-     * @return object|null The processed form data.
+     * The forms for default and bulk completion store what this leaves behind without
+     * asking the activity again.
+     *
+     * @param stdClass $data The submitted data, changed in place.
+     * @return void
      */
-    public function get_data() {
-        $data = parent::get_data();
-        if (!$data) {
-            return $data;
+    public function data_postprocessing($data) {
+        parent::data_postprocessing($data);
+        $suffix = $this->get_suffix();
+        $enabled = 'completioncommentsenabled' . $suffix;
+        $minimum = 'completioncommentsmin' . $suffix;
+        if (isset($data->completionunlocked) && !$data->completionunlocked) {
+            // Somebody has completed the gallery, and the form did not offer the rule.
+            unset($data->$minimum, $data->$enabled);
+            return;
         }
-        if (!empty($data->completionunlocked)) {
-            $autocompletion = !empty($data->completion)
-                && $data->completion == COMPLETION_TRACKING_AUTOMATIC;
-            if (empty($data->completioncommentsenabled) || !$autocompletion) {
-                $data->completioncommentsmin = 0;
-            }
+        $automatic = (int) ($data->{'completion' . $suffix} ?? 0) === COMPLETION_TRACKING_AUTOMATIC;
+        if (empty($data->$enabled) || !$automatic) {
+            $data->$minimum = 0;
         }
-        return $data;
     }
 }

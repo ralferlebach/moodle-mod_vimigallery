@@ -42,3 +42,25 @@ Feature: Configure a ViMi Gallery activity
     Then I should not see "Coding error detected"
     And I should not see "Cannot set this data from _cm_info_view"
     And I should not see "Exception"
+
+  Scenario: A gallery embedded in the course page keeps its maps back until its condition is met
+    Given the following "users" exist:
+      | username | firstname | lastname | email                |
+      | student1 | Sam       | Student  | student1@example.com |
+    And the following "course enrolments" exist:
+      | user     | course | role    |
+      | student1 | C1     | student |
+    And the following "activities" exist:
+      | activity | name | course | idnumber | referencemapjson                                                                        |
+      | vimipad  | Pad  | C1     | pad1     | {"profile":"conceptmap","nodes":[{"stableid":"n1","label":"Solution"}],"relations":[]} |
+    And the following "activities" exist:
+      | activity    | name           | course | idnumber | displaymode | sourcetype | vimipadsource | sourcemode | freshness | allowcomments | availability                                                             |
+      | vimigallery | Model solution | C1     | gal2     | course      | vimipad    | pad1          | reference  | static    | 1             | {"op":"&","c":[{"type":"date","d":">=","t":4102444800}],"showc":[true]} |
+      | vimigallery | Open gallery   | C1     | gal3     | course      | vimipad    | pad1          | reference  | static    | 1             |                                                                          |
+    When I am on the "Course 1" course page logged in as student1
+    Then I should see "Available from" in the "Model solution" "activity"
+    And ".vimigallery-slide" "css_element" should not exist in the "Model solution" "activity"
+    And ".vimigallery-comment-section" "css_element" should not exist in the "Model solution" "activity"
+    And I log out
+    And I am on the "Course 1" course page logged in as teacher1
+    And ".vimigallery-slide .vimigallery-comment-section" "css_element" should exist in the "Model solution" "activity"

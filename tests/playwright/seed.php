@@ -124,7 +124,8 @@ foreach ([['Water cycle', 'a'], ['Food web', 'b']] as $i => $pair) {
         'profile' => 'conceptmap',
         'nodes' => [
             ['stableid' => 'n1', 'label' => $title],
-            ['stableid' => 'n2', 'label' => $title . ' detail'],
+            // Whatever a label contains, it is text.
+            ['stableid' => 'n2', 'label' => $title . ' detail <img src="x" onerror="window.vimiattack = 1"> & a<b'],
         ],
         'relations' => [['stableid' => 'r1', 'sourceid' => 'n1', 'targetid' => 'n2', 'label' => 'includes']],
     ]);

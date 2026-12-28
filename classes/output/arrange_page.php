@@ -58,8 +58,6 @@ class arrange_page {
      * @param int $itemid The map to do it to, or 0 for the whole gallery.
      */
     public function handle_request(string $action, int $itemid): void {
-        global $CFG;
-
         require_sesskey();
         switch ($action) {
             case 'up':
@@ -75,8 +73,7 @@ class arrange_page {
                 curation::set_visible($this->gallery->id, $itemid, true);
                 break;
             case 'refresh':
-                require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
-                $kept = vimigallery_rebuild_items($this->gallery->id, \context_module::instance($this->cm->id));
+                $kept = curation::refresh((int) $this->gallery->id);
                 if ($kept > 0) {
                     redirect($this->url, get_string('refreshkept', 'mod_vimigallery', $kept));
                 }

@@ -2,6 +2,33 @@
 
 
 
+## 1.1.1, build 2026122900
+
+A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
+
+### Security
+- A gallery that is embedded in the course page shows its maps, names and comments only to
+  people who may open it. Somebody who was kept out by an access restriction could read them
+  there. Please update if you use this display mode. (#26)
+
+### Fixed
+- If somebody else is changing the gallery for too long, the message says so.
+- The completion rule works in the default and in the bulk completion form of a course.
+
+### Added
+- Comments, changes of the arrangement, refreshes and the list of galleries are logged. The
+  logs do not contain texts of maps or comments.
+
+### Changed
+- A live gallery of quiz answers takes the same number of database queries for 1 and for 200
+  attempts. Turning to a map loads this one only.
+
+### Documentation
+- The README says who sees what in a live gallery and in one with stored copies.
+
+### Build and tests
+- Updates of the test tools and the GitHub actions.
+
 ## 1.1.0, build 2026122800
 
 The first stable release after 1.0.0. The entries below, from "1.1.0-dev", say in detail what

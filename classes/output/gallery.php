@@ -18,6 +18,7 @@ namespace mod_vimigallery\output;
 
 use cm_info;
 use mod_vimigallery\source\qtype_source;
+use mod_vimigallery\source\single_item_source;
 use mod_vimigallery\source\source_interface;
 use mod_vimigallery\source\vimipad_source;
 use renderable;
@@ -113,7 +114,7 @@ class gallery implements renderable {
     public function get_outline(): array {
         $source = $this->live_source();
         if ($source !== null) {
-            $items = $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
+            $items = $source instanceof single_item_source ? $source->get_outline() : $source->get_items();
             return array_map([$this, 'presentable'], $items);
         }
         return array_map([$this, 'presentable'], $this->stored_items(1));
@@ -207,7 +208,7 @@ class gallery implements renderable {
         global $DB;
 
         $source = $this->live_source();
-        if ($source instanceof \mod_vimigallery\source\single_item_source) {
+        if ($source instanceof single_item_source) {
             return $source->get_item($itemid);
         }
         if ($source !== null) {

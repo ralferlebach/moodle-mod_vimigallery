@@ -309,7 +309,15 @@ final class pages_test extends \advanced_testcase {
      */
     public function test_index(): void {
         $this->prepare(0);
+        $sink = $this->redirectEvents();
         $page = $this->open('index.php', ['id' => $this->course->id]);
+        $viewed = array_values(array_filter(
+            $sink->get_events(),
+            static fn(\core\event\base $event): bool => $event instanceof event\course_module_instance_list_viewed
+        ));
+        $sink->close();
+        $this->assertCount(1, $viewed);
+        $this->assertEquals(\context_course::instance($this->course->id), $viewed[0]->get_context());
         $this->assertStringContainsString('/mod/vimigallery/view.php?id=' . $this->gallery->cmid, $page);
         $this->assertStringNotContainsString(self::EVIL, $page);
 

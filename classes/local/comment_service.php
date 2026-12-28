@@ -54,6 +54,13 @@ class comment_service {
             throw new \moodle_exception('invaliditem', 'mod_vimigallery');
         }
 
+        \mod_vimigallery\event\comment_created::create([
+            'context' => \context_module::instance($cm->id),
+            'objectid' => $record->id,
+            'userid' => $userid,
+            'other' => ['itemid' => $itemid],
+        ])->trigger();
+
         // Refresh completion for the author.
         $course = get_course($cm->course);
         $completion = new \completion_info($course);

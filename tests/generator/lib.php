@@ -49,6 +49,13 @@ class mod_vimigallery_generator extends testing_module_generator {
             }
         }
 
+        // Behat knows activities by their id number.
+        $source = $record->vimipadsource ?? 0;
+        if (!is_numeric($source)) {
+            global $DB;
+            $record->vimipadsource = $DB->get_field('course_modules', 'id', ['idnumber' => $source], MUST_EXIST);
+        }
+
         return parent::create_instance($record, (array) $options);
     }
 

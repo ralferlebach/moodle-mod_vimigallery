@@ -118,7 +118,8 @@ class vimipad_source implements single_item_source {
     /**
      * One of the visible maps, without building the others.
      *
-     * Only working maps gain from this: their value is put together on request.
+     * Working maps gain most from this: their value is put together on request. Of the
+     * others nothing is looked up that a single map does not need.
      *
      * @param string $itemid The item id.
      * @param int|null $userid The viewer, or null for the current user.
@@ -131,7 +132,7 @@ class vimipad_source implements single_item_source {
         if ($this->mode === self::MODE_WORKING && $this->visible_cm($userid) !== null) {
             return $this->working_items($userid, $itemid, true)[0] ?? null;
         }
-        foreach ($this->get_items($userid) as $item) {
+        foreach ($this->get_outline($userid) as $item) {
             if ((string) $item->id === $itemid) {
                 return $item;
             }
