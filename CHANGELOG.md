@@ -2,7 +2,7 @@
 
 
 
-## 1.1.1, build 2026122900
+## 1.1.1, build 2026122901
 
 A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
 
@@ -12,6 +12,7 @@ A maintenance release after an external review. Works with mod_vimipad from buil
   there. Please update if you use this display mode. (#26)
 
 ### Fixed
+- A comment can contain characters such as `<`. A "<3" was refused with a technical message.
 - If somebody else is changing the gallery for too long, the message says so.
 - The completion rule works in the default and in the bulk completion form of a course.
 

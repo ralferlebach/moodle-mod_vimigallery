@@ -65,14 +65,21 @@ final class post_comment_test extends \advanced_testcase {
         $this->setUser($learner);
         $result = external_api::clean_returnvalue(
             post_comment::execute_returns(),
-            post_comment::execute((int) $cm->id, $ids[1], '  Nice map, a > b  ')
+            post_comment::execute((int) $cm->id, $ids[1], '  Nice map, a<b, I <3 it <script>alert(1)</script>  ')
         );
         $stored = $DB->get_record('vimigallery_comment', ['id' => $result['id']], '*', MUST_EXIST);
         $this->assertEquals($learner->id, $stored->userid);
         $this->assertEquals($ids[1], $stored->itemid);
-        $this->assertSame('Nice map, a > b', $stored->content);
+        $this->assertSame('Nice map, a<b, I <3 it <script>alert(1)</script>', $stored->content);
         $this->assertSame($stored->content, $result['content']);
         $this->assertSame(fullname($learner), $result['authorname']);
+
+        // On the page it is text and nothing else.
+        global $PAGE;
+        $PAGE->set_url('/mod/vimigallery/view.php', ['id' => $cm->id]);
+        $page = $PAGE->get_renderer('mod_vimigallery')->render(new \mod_vimigallery\output\gallery(\cm_info::create($cm)));
+        $this->assertStringContainsString('a&lt;b, I &lt;3 it &lt;script&gt;', $page);
+        $this->assertStringNotContainsString('<script>alert(1)', $page);
     }
 
     /**
@@ -108,8 +115,8 @@ final class post_comment_test extends \advanced_testcase {
             case 'empty':
                 $content = "  \n ";
                 break;
-            case 'markup':
-                $content = 'Look <script>alert(1)</script>';
+            case 'null byte':
+                $content = "Look\0";
                 break;
         }
         $this->setUser($user);
@@ -136,7 +143,7 @@ final class post_comment_test extends \advanced_testcase {
             'hidden map' => ['hidden map', 'invaliditem'],
             'map of another gallery' => ['map of another gallery', 'invaliditem'],
             'empty' => ['empty', 'emptycomment'],
-            'markup' => ['markup', 'invalidparameter'],
+            'null byte' => ['null byte', 'invalidparameter'],
         ];
     }
 
