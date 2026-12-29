@@ -296,7 +296,9 @@ final class backup_restore_test extends \advanced_testcase {
             'workspaceid' => $workspace->id, 'revision' => 1, 'snapshotjson' => $map, 'submittedby' => $learner->id,
             'status' => 1, 'cohortjson' => '', 'timecreated' => 1,
         ]);
-        $DB->set_field('vimipad_workspace', 'submittedsnapshotid', $snapshot, ['id' => $workspace->id]);
+        $DB->update_record('vimipad_workspace', (object) [
+            'id' => $workspace->id, 'submittedsnapshotid' => $snapshot, 'locked' => 1,
+        ]);
         // A database entry.
         $data = $gen->create_module('data', ['course' => $course->id]);
         $fieldid = $DB->insert_record('data_fields', (object) [

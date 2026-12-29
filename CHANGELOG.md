@@ -2,7 +2,7 @@
 
 
 
-## 1.1.1, build 2026122901
+## 1.1.1, build 2026122902
 
 A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
 
