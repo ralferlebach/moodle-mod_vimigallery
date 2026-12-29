@@ -136,6 +136,7 @@ class arrange_page {
             return;
         }
 
+        $PAGE->requires->string_for_js('servererror', 'moodle');
         $PAGE->requires->js_call_amd('mod_vimigallery/arrange', 'init', [$this->cm->id]);
 
         echo html_writer::tag('p', get_string('arrange_help', 'mod_vimigallery'), ['class' => 'text-muted small']);

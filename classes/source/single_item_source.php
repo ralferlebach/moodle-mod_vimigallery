@@ -46,6 +46,7 @@ interface single_item_source extends source_interface {
      * @param string $itemid The item id.
      * @param int|null $userid The viewer, or null for the current user.
      * @return \stdClass|null The item, or null if there is none for this viewer.
+     * @throws \moodle_exception If there is such a map but it cannot be read.
      */
     public function get_item(string $itemid, ?int $userid = null): ?\stdClass;
 }

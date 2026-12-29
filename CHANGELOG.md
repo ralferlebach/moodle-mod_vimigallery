@@ -2,6 +2,30 @@
 
 
 
+## 1.2.0-dev, build 2026122906
+
+Needs mod_vimipad 2026122800, like before. A state for development, not for real use.
+
+### Fixed
+- A map of a quiz that cannot be read says so in its place in the album and in the comparison. It was an
+  empty tile, or missing, depending on how it was opened. (#29)
+- If the connection is lost, commenting, turning to the next map and arranging say so. With Moodle 4.5 to
+  5.2 nothing happened. The message is where people are, not in a dialogue.
+
+- A live gallery of quiz answers could take a very long time if the database had not yet noticed how many
+  attempts there are, as after a restore or on a new site. It now asks two simple questions instead of
+  one complicated one.
+
+### Changed
+- The overview of a live gallery of a quiz reads one map, however the others are written. Unusual but
+  valid ones were all read in full. (#29)
+- What counts as a map is the same for quizzes, databases and ViMi Pad activities. Something whose elements are
+  no lists is none.
+
+### Documentation
+- The README says what the limit of 200 means for a live gallery and for a quiz with several questions. (#29)
+- The working papers are gone from docs/. A summary is in "How versions 0.1.0 to 1.0.0 came about" below. (#30)
+
 ## 1.2.0-dev, build 2026122905
 
 No changes to the plugin itself. A state for development, not for real use.
@@ -285,6 +309,21 @@ Needs mod_vimipad 2026122502.
   pix/monologo.svg - the name Moodle has used for activity icons since 4.0 -
   shows stacked image cards with the ViMi network motif, drawn in the same
   stroke and grid as mod_vimipad's icon.
+
+## How versions 0.1.0 to 1.0.0 came about
+
+A summary of the plans and reports from the development. The entries below have the details of each
+version. The papers themselves are in the history of the repository. (#30)
+
+| Versions | What was the matter |
+|---|---|
+| 0.1 | Uploaded maps in an activity of its own or on the course page |
+| 0.2 | An album to leaf through with buttons, keys and swipes, map and list, maps from a database, a quiz and a ViMi Pad activity, live or as a stored copy, arranging and hiding |
+| 0.3 | Comments and completion by commenting, comparison of two maps side by side with a similarity score |
+| 1.0 (September and October 2026) | Joint release of all four plugins with Moodle 5.3 |
+
+Decisions from that time that still hold: every source applies the rules of its own activity, the gallery
+never lets anybody change or export a map, and only the map on show and its neighbours are loaded.
 
 ## 1.0.0 (2026-10-05)
 

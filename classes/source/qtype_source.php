@@ -57,12 +57,6 @@ class qtype_source implements single_item_source {
     /** @var string Prefix of the identity of an answer, followed by attempt and slot. */
     private const SUBMISSION_KEY = 'qa';
 
-    /** @var int How much of a map is read to tell what it is. */
-    private const HEAD_LENGTH = 160;
-
-    /** @var string How a map begins that ViMi Pad has written: with its profile, then with something it always has. */
-    private const HEAD = '/^\{"profile":"(\w{1,40})",("layoutjson":"|("revision":\d+,)?"nodes":\[)/';
-
     /** @var int The course module id of the source quiz. */
     protected int $cmid;
 
@@ -106,9 +100,14 @@ class qtype_source implements single_item_source {
      * @param string $itemid The item id.
      * @param int|null $userid The viewer, or null for the current user.
      * @return \stdClass|null The item, or null if the viewer may not see it.
+     * @throws \moodle_exception If the map is damaged.
      */
     public function get_item(string $itemid, ?int $userid = null): ?\stdClass {
-        return $this->collect($userid, $itemid)[0] ?? null;
+        $item = $this->collect($userid, $itemid)[0] ?? null;
+        if ($item !== null && $item->damaged) {
+            throw new \moodle_exception('error:invalidmapvalue', 'mod_vimipad', '', $item->fault);
+        }
+        return $item;
     }
 
     /**
@@ -539,28 +538,28 @@ class qtype_source implements single_item_source {
             $where = 'AND qa.slot = :slot';
             $params['slot'] = $slot;
         }
-        // A step saved in the background has a negative number. It counts if nothing came after it.
-        $counts = static fn(string $step): string => "($step.sequencenumber >= 0 OR -$step.sequencenumber > (
-            SELECT MAX(sequencenumber) FROM {question_attempt_steps} WHERE questionattemptid = qa.id))";
+        // Two plain queries, and the choice is made here. In one query, a database that has not yet noticed
+        // how many attempts there are compares every step with every other one, which takes it hours.
+        $from = "FROM {question_attempts} qa
+                 JOIN {question} q ON q.id = qa.questionid AND q.qtype = 'vimipad'
+                 JOIN {question_attempt_steps} s ON s.questionattemptid = qa.id";
+        $where = "WHERE qa.questionusageid $insql $where";
+        $latest = $DB->get_records_sql_menu("SELECT qa.id, MAX(s.sequencenumber) $from $where GROUP BY qa.id", $params);
         $rows = $DB->get_records_sql(
-            "SELECT d.id, qa.questionusageid, qa.slot, qv.version
-               FROM {question_attempts} qa
-               JOIN {question} q ON q.id = qa.questionid
-               JOIN {question_attempt_steps} s ON s.questionattemptid = qa.id
+            "SELECT d.id, qa.id AS questionattemptid, qa.questionusageid, qa.slot, qv.version, s.sequencenumber
+               $from
                JOIN {question_attempt_step_data} d ON d.attemptstepid = s.id AND d.name = 'answer'
           LEFT JOIN {question_versions} qv ON qv.questionid = q.id
-              WHERE q.qtype = 'vimipad' AND qa.questionusageid $insql $where AND {$counts('s')} AND NOT EXISTS (
-                    SELECT 1
-                      FROM {question_attempt_steps} later
-                      JOIN {question_attempt_step_data} ld ON ld.attemptstepid = later.id AND ld.name = 'answer'
-                     WHERE later.questionattemptid = qa.id AND ABS(later.sequencenumber) > ABS(s.sequencenumber)
-                           AND {$counts('later')})
-           ORDER BY qa.slot, qa.id",
+             $where
+           ORDER BY qa.slot, qa.id, ABS(s.sequencenumber)",
             $params
         );
         $answers = [];
         foreach ($rows as $row) {
-            $answers[(int) $row->questionusageid][(int) $row->slot] = $row;
+            // A step saved in the background has a negative number. It counts if nothing came after it.
+            if ($row->sequencenumber >= 0 || -$row->sequencenumber > $latest[$row->questionattemptid]) {
+                $answers[(int) $row->questionusageid][(int) $row->slot] = $row;
+            }
         }
         return $answers;
     }
@@ -568,45 +567,38 @@ class qtype_source implements single_item_source {
     /**
      * The items for these entries, without those that hold no map.
      *
+     * Every way to a map lists the same ones: those that begin and end like a map. Whether one is
+     * whole shows only when it is read. A damaged one is not left out, because the overview does
+     * not read it. It is marked as damaged, or whoever opens it is told so.
+     *
      * @param string $table The table with the maps.
      * @param string $field The field with the map.
      * @param \stdClass[] $entries Objects with mapid (the record in this table), authorname, originkey, questionslot,
      *     questionversion and for a submission sourceuserid.
      * @param bool $outline Read and return only the first map, the others get an empty mapjson.
-     * @return \stdClass[] The valid items in order.
+     * @return \stdClass[] The items in order. The profile of one without its map is a guess.
      */
     private function items(string $table, string $field, array $entries, bool $outline): array {
         global $DB;
 
-        $read = static fn(array $ids): array => $ids === [] ? []
-            : $DB->get_records_list($table, 'id', $ids, '', "id, $field AS mapjson");
-        $ids = array_values(array_unique(array_column($entries, 'mapid')));
-        $maps = [];
-        if ($outline) {
-            // What is not written like a map of ViMi Pad has to be read to know whether it is one.
-            $heads = $this->heads($table, $field, $ids);
-            $maps = array_map([$this, 'parse'], $read(array_keys(array_filter($heads, 'is_null'))));
-            $maps += array_map(static fn(?string $profile): array => [$profile, null], $heads);
-        } else {
-            $maps = array_map([$this, 'parse'], $read($ids));
-        }
+        $glances = $this->glances($table, $field, array_values(array_unique(array_column($entries, 'mapid'))));
+        $entries = array_values(array_filter($entries, static fn(\stdClass $entry): bool => isset($glances[$entry->mapid])));
+        $ids = array_values(array_unique(array_column($outline ? array_slice($entries, 0, 1) : $entries, 'mapid')));
+        $maps = $ids === [] ? [] : $DB->get_records_list($table, 'id', $ids, '', "id, $field AS mapjson");
 
         $items = [];
         foreach ($entries as $entry) {
-            $id = $entry->mapid;
-            if ($outline && $items === [] && isset($maps[$id]) && $maps[$id][1] === null) {
-                // This would be the first one, and that one is shown.
-                $maps[$id] = $this->parse($read([$id])[$id] ?? (object) ['mapjson' => '']);
-            }
-            if (($maps[$id][0] ?? null) === null) {
-                continue;
-            }
+            $read = isset($maps[$entry->mapid]);
+            $mapjson = (string) ($maps[$entry->mapid]->mapjson ?? '');
+            $profile = $read ? map_reader::profile($mapjson) : $glances[$entry->mapid];
             $items[] = (object) [
                 // A stable id derived from the attempt and slot, so a lazy fetch
                 // always returns the same submission it was rendered from.
                 'id' => $entry->originkey,
-                'mapjson' => $outline && $items !== [] ? '' : $maps[$id][1],
-                'profile' => $maps[$id][0],
+                'mapjson' => $profile === null ? '' : $mapjson,
+                'damaged' => $profile === null,
+                'fault' => $profile !== null ? '' : (strlen($mapjson) > \mod_vimipad\api\value::MAX_BYTES ? 'toolarge' : 'notjson'),
+                'profile' => $profile ?? $glances[$entry->mapid],
                 'authorname' => \core_text::substr($entry->authorname, 0, 255),
                 'sortorder' => count($items),
                 'visible' => 1,
@@ -621,14 +613,14 @@ class qtype_source implements single_item_source {
     }
 
     /**
-     * The profiles of maps, told from how the maps begin and end.
+     * Which of these records look like a map, told from how they begin and end.
      *
      * @param string $table The table with the maps.
      * @param string $field The field with the map.
      * @param int[] $ids The records.
-     * @return array<int,string|null> By record. Null where this does not tell.
+     * @return array<int,string> By record the profile as far as it shows there, see {@see map_reader::glance()}.
      */
-    private function heads(string $table, string $field, array $ids): array {
+    private function glances(string $table, string $field, array $ids): array {
         global $DB;
 
         if ($ids === []) {
@@ -636,24 +628,11 @@ class qtype_source implements single_item_source {
         }
         [$insql, $params] = $DB->get_in_or_equal($ids);
         $rows = $DB->get_records_select($table, "id $insql", $params, '', 'id, '
-            . $DB->sql_substr($field, 1, self::HEAD_LENGTH) . ' AS head, '
+            . $DB->sql_substr($field, 1, map_reader::HEAD_LENGTH) . ' AS head, '
             . $DB->sql_substr($field, $DB->sql_length($field), 1) . ' AS tail');
-        return array_map(static fn(\stdClass $row): ?string => $row->tail === '}'
-            && preg_match(self::HEAD, (string) $row->head, $match) ? $match[1] : null, $rows);
-    }
-
-    /**
-     * Read a map.
-     *
-     * @param \stdClass $record A record with its mapjson.
-     * @return array [string|null $profile, string $mapjson] The profile is null if this is no map.
-     */
-    private function parse(\stdClass $record): array {
-        $map = json_decode((string) $record->mapjson, true);
-        if (!is_array($map) || !isset($map['nodes'])) {
-            return [null, ''];
-        }
-        $profile = isset($map['profile']) && is_string($map['profile']) ? $map['profile'] : 'conceptmap';
-        return [\core_text::substr($profile, 0, 40), (string) $record->mapjson];
+        return array_filter(
+            array_map(static fn(\stdClass $row): ?string => map_reader::glance((string) $row->head, (string) $row->tail), $rows),
+            'is_string'
+        );
     }
 }

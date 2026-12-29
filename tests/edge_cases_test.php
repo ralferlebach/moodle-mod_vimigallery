@@ -161,7 +161,8 @@ final class edge_cases_test extends \advanced_testcase {
         \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
         foreach (self::JUNK as $junk) {
             $DB->set_field('qtype_vimipad_options', 'referencemap', $junk, ['questionid' => $question->id]);
-            $this->assertSame([], $items('reference'), $junk);
+            // An object could be a damaged map. It is listed, so that whoever opens it is told, but has no content.
+            $this->assertSame($junk === '{"title":"x"}' ? [true] : [], array_column($items('reference'), 'damaged'), $junk);
         }
 
         // Attempts: one never answered, one with a map without a profile, one with junk

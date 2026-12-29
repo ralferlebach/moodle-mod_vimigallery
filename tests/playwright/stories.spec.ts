@@ -120,6 +120,27 @@ test.describe('mod_vimigallery - Student stories', () => {
         await expect(slide(page).locator('.vimigallery-comment', {hasText: text})).toHaveCount(0);
     });
 
+    // S4: without a connection nothing is lost and nobody has to guess.
+    test('S4 - a comment that cannot be sent says so and can be sent again', async ({page, context}) => {
+        await login(page, env.baseURL, env.student);
+        await openGallery(page, galleryUrl(env));
+        const text = `Again <3 ${Date.now().toString(36)}`;
+        const input = slide(page).locator('[data-comment-input]');
+        const send = slide(page).locator('[data-comment-submit]');
+        const sent = slide(page).locator('.vimigallery-comment', {hasText: text});
+        await input.fill(text);
+        await context.setOffline(true);
+        await send.click();
+        await expect(slide(page).getByRole('alert')).toContainText('An error occurred whilst communicating with the server');
+        await expect(input).toHaveValue(text);
+        await expect(sent).toHaveCount(0);
+        await context.setOffline(false);
+        await send.click();
+        await expect(sent).toHaveCount(1);
+        await expect(slide(page).getByRole('alert')).toHaveCount(0);
+        await expect(input).toHaveValue('');
+    });
+
     // S3: the second map is not in the page; it is fetched when it is needed.
     // Labels are text in both, whatever they contain.
     test('S3 - the next map is fetched and is a different one', async ({page}) => {

@@ -42,6 +42,7 @@ require_once($CFG->dirroot . '/mod/quiz/locallib.php');
  * @covers     \mod_vimigallery\source\vimipad_source
  * @covers     \mod_vimigallery\source\qtype_source
  * @covers     \mod_vimigallery\source\datafield_source
+ * @covers     \mod_vimigallery\source\map_reader
  */
 final class source_limit_test extends \advanced_testcase {
     /** @var string A map. */
@@ -424,18 +425,173 @@ final class source_limit_test extends \advanced_testcase {
         foreach ($ids as $number => $id) {
             $DB->set_field('question_attempt_step_data', 'value', $values[$number], ['id' => $id]);
         }
+        // Those that begin and end like a map are listed, and say so if they are none.
         $listed = $source->get_items();
-        $this->assertSame(['argumentmap', 'mindmap', 'mindmap', 'conceptmap'], array_column($listed, 'profile'));
         $outline = $source->get_outline();
         $this->assertSame(array_column($listed, 'id'), array_column($outline, 'id'));
-        $this->assertSame(array_column($listed, 'profile'), array_column($outline, 'profile'));
-        $this->assertSame([$values[5], '', '', ''], array_column($outline, 'mapjson'));
+        $this->assertSame([true, true, false, false, false, true, false], array_column($listed, 'damaged'));
+        $whole = array_values(array_filter($listed, static fn(\stdClass $item): bool => !$item->damaged));
+        $this->assertSame(['argumentmap', 'mindmap', 'mindmap', 'conceptmap'], array_column($whole, 'profile'));
+        $this->assertSame([''], array_unique(array_column($outline, 'mapjson')));
         foreach ($listed as $item) {
-            $this->assertSame($item->mapjson, $source->get_item($item->id)->mapjson);
+            try {
+                $this->assertSame($item->mapjson, $source->get_item($item->id)->mapjson);
+                $this->assertFalse($item->damaged);
+            } catch (\moodle_exception $damaged) {
+                $this->assertSame('error:invalidmapvalue', $damaged->errorcode);
+                $this->assertTrue($item->damaged);
+            }
         }
+        $DB->delete_records_list('question_attempt_step_data', 'id', array_slice($ids, 0, 5));
+        $this->assertSame([$values[5], '', '', '', ''], array_column($source->get_outline(), 'mapjson'));
         foreach (['', 'qa', 'qa1', "{$listed[0]->id}\n", 'qa1_1_1', 'qe1'] as $other) {
             $this->assertNull($source->get_item($other));
         }
+    }
+
+    /**
+     * Maps that are written in another way or are damaged, among 1, 20 and 200 attempts with two places each.
+     *
+     * List, overview and single map agree, and the overview reads one map whatever they look like.
+     */
+    public function test_unusual_and_damaged_maps(): void {
+        global $DB, $PAGE;
+        $settings = $this->prepare('qtype');
+        $questions = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $DB->get_field('question_bank_entries', 'questioncategoryid', []);
+        $this->questionids[] = (int) $questions->create_question('vimipad', 'stub', ['category' => $category])->id;
+        quiz_add_quiz_question($this->questionids[1], $this->origin);
+        $body = str_repeat('y', 30000);
+        $ways = [
+            // As ViMi Pad writes them.
+            '{"profile":"mindmap","nodes":[{"stableid":"n","label":"L","content":"' . $body . '"}]}',
+            // The same with the profile at the end and with spaces: valid, but it does not show at the beginning.
+            '{ "nodes" : [{"stableid":"n","label":"L","content":"' . $body . '"}], "profile" : "mindmap" }',
+            // Looks like the first one and is damaged in the middle.
+            '{"profile":"mindmap","nodes":[{"stableid":"n","label":"L","content":"' . $body . '}]}',
+        ];
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+            'course' => $this->course->id, 'freshness' => 'live',
+        ]);
+        foreach (['submissions', 'reference'] as $mode) {
+            $source = new source\qtype_source((int) $this->origin->cmid, $mode);
+            [$table, $field, $where] = $mode === 'reference'
+                ? ['qtype_vimipad_options', 'referencemap', '1 = 1'] : ['question_attempt_step_data', 'value', "name = 'answer'"];
+            $count = 0;
+            foreach ($mode === 'reference' ? [0] : [1, 20, source_interface::MAX_ITEMS] as $total) {
+                $this->add('qtype', $total - $count, 1000 + $count);
+                $count = $total;
+                foreach ($ways as $number => $value) {
+                    $DB->set_field_select($table, $field, $value, $where);
+                    [$large, $rest, $outline] = $this->measure(fn() => $source->get_outline(), 30000);
+                    $this->assertCount(2 * max(1, $total), $outline, "$mode, $number, $total");
+                    $this->assertSame(1, $large, "$mode, $number, $total");
+                    $this->assertLessThan(20000 + 2000 * max(1, $total), $rest);
+                    $last = end($outline)->id;
+                    $listed = $source->get_items();
+                    foreach (['id', 'sortorder', 'sourceuserid', 'questionslot', 'questionversion'] as $what) {
+                        $this->assertSame(array_column($listed, $what), array_column($outline, $what));
+                    }
+                    $this->assertSame($number === 2, end($listed)->damaged);
+                    if ($number < 2) {
+                        $this->assertSame($value, $outline[0]->mapjson);
+                        [$large, , $one] = $this->measure(fn() => $source->get_item($last), 30000);
+                        $this->assertSame([1, 'mindmap', $value], [$large, $one->profile, $one->mapjson]);
+                        continue;
+                    }
+                    // Whoever opens a damaged one is told so.
+                    try {
+                        $source->get_item($last);
+                        $this->fail('A damaged map was opened.');
+                    } catch (\moodle_exception $damaged) {
+                        $this->assertSame('error:invalidmapvalue', $damaged->errorcode);
+                    }
+                    $this->assertSame([''], array_unique(array_column([...$listed, ...$outline], 'mapjson')));
+                }
+            }
+        }
+
+        // The web service says so too, and hands out what a map that turned out to be different needs.
+        $answers = "name = 'answer'";
+        $DB->set_field_select('question_attempt_step_data', 'value', $ways[1], $answers);
+        $outline = (new source\qtype_source((int) $this->origin->cmid, 'submissions'))->get_outline();
+        $last = end($outline)->id;
+        $ask = fn(): array => \core_external\external_api::clean_returnvalue(
+            external\get_item::execute_returns(),
+            external\get_item::execute((int) $gallery->cmid, $last)
+        );
+        $answer = $ask();
+        $this->assertSame('mindmap', $answer['profile']);
+        $this->assertSame('mindmap', json_decode($answer['formconfig'])->profile);
+        $DB->set_field_select('question_attempt_step_data', 'value', $ways[2], $answers);
+        try {
+            $ask();
+            $this->fail('A damaged map was handed out.');
+        } catch (\moodle_exception $damaged) {
+            $this->assertSame('error:invalidmapvalue', $damaged->errorcode);
+        }
+        // On the page none of them comes with a map, not even the first one, so that each can say so in its place.
+        $cm = get_fast_modinfo($this->course)->get_cm($gallery->cmid);
+        $renderer = $PAGE->get_renderer('mod_vimigallery');
+        $page = $renderer->render(new output\gallery($cm));
+        $this->assertSame(2 * source_interface::MAX_ITEMS, substr_count($page, 'data-itemid='));
+        $this->assertStringNotContainsString('yyyy', $page);
+        $page = $renderer->render(new output\compare($cm, $last, $outline[0]->id));
+        $this->assertSame(2, substr_count($page, s(get_string('error:invalidmapvalue', 'mod_vimipad', 'notjson'))));
+
+        // Somebody without a right to it learns nothing about it.
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'student'));
+        try {
+            $ask();
+            $this->fail('A foreign map was handed out.');
+        } catch (\moodle_exception $refused) {
+            $this->assertSame('invaliditem', $refused->errorcode);
+        }
+    }
+
+    /**
+     * A copy stays when its original has been damaged, and is brought up to date when that is whole again.
+     */
+    public function test_a_copy_outlives_a_damaged_original(): void {
+        global $DB;
+        $settings = $this->prepare('qtype');
+        $this->add('qtype', 2, 1000);
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+            'course' => $this->course->id, 'freshness' => 'static',
+        ]);
+        $context = \context_module::instance($gallery->cmid);
+        $before = $this->stored((int) $gallery->id);
+        $maps = fn(): array => array_values($DB->get_records_menu('vimigallery_item', [], 'sortorder', 'id, mapjson'));
+        $this->assertSame([self::MAP, self::MAP], $maps());
+        $DB->set_field('question_attempt_step_data', 'value', '{"profile":"mindmap","nodes":[}', ['name' => 'answer']);
+        $this->assertSame(2, vimigallery_rebuild_items((int) $gallery->id, $context));
+        $this->assertSame([$before, [self::MAP, self::MAP]], [$this->stored((int) $gallery->id), $maps()]);
+        $whole = '{"nodes":[],"profile":"mindmap"}';
+        $DB->set_field('question_attempt_step_data', 'value', $whole, ['name' => 'answer']);
+        $this->assertSame(0, vimigallery_rebuild_items((int) $gallery->id, $context));
+        $this->assertSame([$before, [$whole, $whole]], [$this->stored((int) $gallery->id), $maps()]);
+    }
+
+    /**
+     * What counts as a map is the same for every activity it can come from.
+     */
+    public function test_what_is_a_map(): void {
+        $cases = [
+            '{"nodes":[]}' => 'conceptmap', '{"nodes":{}}' => 'conceptmap', " {\"nodes\":[]}\n" => 'conceptmap',
+            '{"profile":"mindmap","nodes":[],"relations":[],"containers":[],"memberships":[]}' => 'mindmap',
+            '{"profile":["x"],"nodes":[]}' => 'conceptmap', '{"profile":"is a <b>","nodes":[]}' => 'conceptmap',
+            '{"profile":"unheardof","nodes":[]}' => 'unheardof',
+            '' => null, 'null' => null, '[]' => null, '5' => null, '{"nodes":null}' => null, '{"nodes":"x"}' => null,
+            '{"nodes":{"a":{}}}' => null, '{"nodes":[],"relations":"x"}' => null, '{"nodes":[]' => null,
+        ];
+        foreach ($cases as $json => $profile) {
+            $this->assertSame($profile, source\map_reader::profile((string) $json), $json);
+        }
+        $this->assertNull(source\map_reader::profile(null));
+        $this->assertNull(source\map_reader::profile(str_pad('{"nodes":[]}', \mod_vimipad\api\value::MAX_BYTES + 1)));
+        $this->assertSame('conceptmap', source\map_reader::profile(
+            str_pad('{"nodes":[]}', \mod_vimipad\api\value::MAX_BYTES)
+        ));
     }
 
     /**

@@ -27,7 +27,7 @@
 import SortableList from 'core/sortable_list';
 import jQuery from 'jquery';
 import Ajax from 'core/ajax';
-import Notification from 'core/notification';
+import {clear as clearFailure, show as showFailure} from 'mod_vimigallery/failure';
 
 /**
  * The longest wait for an answer, in milliseconds. After that it counts as a failure.
@@ -60,10 +60,11 @@ export const init = (cmid) => {
             list.querySelectorAll('[data-itemid]').forEach((el) => {
                 itemids.push(parseInt(el.getAttribute('data-itemid'), 10));
             });
+            clearFailure(list.parentElement);
             Ajax.call([{
                 methodname: 'mod_vimigallery_reorder',
                 args: {cmid: cmid, itemids: itemids},
-            }], true, true, false, REQUEST_TIMEOUT)[0].fail(Notification.exception);
+            }], true, true, false, REQUEST_TIMEOUT)[0].fail((error) => showFailure(list.parentElement, error));
         }, 0);
     });
 };

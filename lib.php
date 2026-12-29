@@ -494,6 +494,10 @@ function vimigallery_collect_entries($gallery, context_module $context) {
         // Activity sources: materialise for static/snapshot; live keeps no items.
         if ($gallery->freshness !== 'live') {
             foreach ($source->get_items() as $sourceitem) {
+                // Of a damaged map there is nothing to copy. A copy from before is kept, see withheld().
+                if (!empty($sourceitem->damaged)) {
+                    continue;
+                }
                 $entries[] = [
                     'sourcetype' => $gallery->sourcetype,
                     'profile' => $sourceitem->profile,

@@ -25,7 +25,7 @@
       "amd/src/**/*.js"
     ],
     "moduleNameMapper": {
-      "^core/(ajax|notification|sortable_list)$": "<rootDir>/tests/js/mocks/$1.js",
+      "^core/(ajax|sortable_list)$": "<rootDir>/tests/js/mocks/$1.js",
       "^jquery$": "<rootDir>/tests/js/mocks/jquery.js",
       "^mod_vimigallery/(.*)$": "<rootDir>/amd/src/$1.js"
     }

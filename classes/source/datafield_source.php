@@ -251,15 +251,15 @@ class datafield_source implements source_interface {
         $items = [];
         $sortorder = 0;
         foreach ($records as $record) {
-            $decoded = $this->decode_map($record->mapjson);
-            if ($decoded === null) {
+            $profile = map_reader::profile($record->mapjson);
+            if ($profile === null) {
                 continue;
             }
 
             $item = new \stdClass();
             $item->id = 'df' . $record->id;
             $item->mapjson = $record->mapjson;
-            $item->profile = \core_text::substr($decoded, 0, 40);
+            $item->profile = $profile;
             $item->authorname = \core_text::substr($usercache[(int) $record->userid] ?? '', 0, 255);
             $item->sourceuserid = (int) $record->userid;
             $item->sortorder = $sortorder++;
@@ -268,23 +268,5 @@ class datafield_source implements source_interface {
         }
 
         return $items;
-    }
-
-    /**
-     * The profile of a stored map, or null when the value is not a usable map.
-     *
-     * @param string|null $mapjson The stored field value.
-     * @return string|null The profile key, or null to skip this entry.
-     */
-    protected function decode_map($mapjson): ?string {
-        if ($mapjson === null || trim((string) $mapjson) === '') {
-            return null;
-        }
-        $decoded = json_decode($mapjson, true);
-        if (!is_array($decoded) || !isset($decoded['nodes'])) {
-            return null;
-        }
-        return isset($decoded['profile']) && is_string($decoded['profile'])
-            ? $decoded['profile'] : 'conceptmap';
     }
 }

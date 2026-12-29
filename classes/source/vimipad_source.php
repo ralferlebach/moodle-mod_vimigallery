@@ -364,18 +364,16 @@ class vimipad_source implements single_item_source {
                 // put together when it is asked for.
                 $profile = $entry->profile;
             } else {
-                $decoded = json_decode((string) $entry->mapjson, true);
-                if (!is_array($decoded) || !isset($decoded['nodes'])) {
+                $profile = map_reader::profile($entry->mapjson);
+                if ($profile === null) {
                     continue;
                 }
-                $profile = isset($decoded['profile']) && is_string($decoded['profile'])
-                    ? $decoded['profile'] : 'conceptmap';
             }
 
             $item = new \stdClass();
             $item->id = $entry->originkey ?? ('vp' . $sortorder);
             $item->mapjson = $entry->mapjson;
-            $item->profile = \core_text::substr($profile, 0, 40);
+            $item->profile = $profile;
             $item->authorname = \core_text::substr($entry->authorname, 0, 255);
             $item->sortorder = $sortorder++;
             $item->visible = 1;

@@ -78,6 +78,7 @@ class renderer extends plugin_renderer_base {
 
         $controls = $multiple ? $this->render_controls(count($items)) : '';
 
+        $this->page->requires->string_for_js('servererror', 'moodle');
         $this->page->requires->js_call_amd('mod_vimigallery/viewer', 'init', [
             $rootid,
             (bool) $gallery->show_tabs(),
@@ -127,7 +128,8 @@ class renderer extends plugin_renderer_base {
     protected function render_slide(gallery $gallery, $item, int $index, string $rootid, array $allcomments): string {
         $baseid = $rootid . '_i' . $item->id;
         $inputid = $baseid . '_value';
-        $inline = ($index === 0);
+        // The first one as well if it could not be read. Fetching it brings the reason.
+        $inline = $index === 0 && (string) $item->mapjson !== '';
 
         $hidden = html_writer::empty_tag('input', [
             'type' => 'hidden',
@@ -301,6 +303,13 @@ class renderer extends plugin_renderer_base {
         $selectors = $this->render_limit($compare->is_limited())
             . $this->render_compare_selectors($compare, $options, $leftid, $rightid)
             . $this->render_solution_links($compare, $options);
+        foreach ($compare->get_problems() as $id => $problem) {
+            $selectors .= html_writer::div(
+                ($options[$id] ?? get_string('map', 'mod_vimigallery')) . ': ' . s($problem),
+                'alert alert-danger',
+                ['role' => 'alert']
+            );
+        }
 
         // Nothing selected yet: just the selectors.
         if ($compare->get_left() === null || $compare->get_right() === null) {

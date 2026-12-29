@@ -51,6 +51,9 @@ class compare implements renderable {
     /** @var bool Whether the selectors do not offer all maps. */
     protected bool $limited;
 
+    /** @var string[] Why chosen maps cannot be shown. */
+    protected array $problems = [];
+
     /**
      * Build the comparison from the chosen item ids.
      *
@@ -64,8 +67,8 @@ class compare implements renderable {
         $this->instance = $gallery->instance;
         $this->items = $gallery->get_outline();
         $this->limited = $gallery->is_limited();
-        $left = $leftid === '' ? null : $gallery->get_item($leftid);
-        $right = $rightid === '' ? null : $gallery->get_item($rightid);
+        $left = $this->read($gallery, $leftid);
+        $right = $this->read($gallery, $rightid);
         $this->references = array_column(
             $gallery->get_references(array_filter([...$this->items, $left, $right])),
             null,
@@ -76,6 +79,31 @@ class compare implements renderable {
         }
         $this->left = $left ?? $this->references[$leftid] ?? null;
         $this->right = $right ?? $this->references[$rightid] ?? null;
+    }
+
+    /**
+     * A chosen map.
+     *
+     * @param gallery $gallery The gallery.
+     * @param string $itemid Its id, or '' if none is chosen.
+     * @return \stdClass|null The item, or null if there is none or it cannot be read.
+     */
+    private function read(gallery $gallery, string $itemid): ?\stdClass {
+        try {
+            return $itemid === '' ? null : $gallery->get_item($itemid);
+        } catch (\moodle_exception $damaged) {
+            $this->problems[$itemid] = $damaged->getMessage();
+            return null;
+        }
+    }
+
+    /**
+     * Why chosen maps cannot be shown.
+     *
+     * @return string[] The reasons as text, by the id of the map.
+     */
+    public function get_problems(): array {
+        return $this->problems;
     }
 
     /**

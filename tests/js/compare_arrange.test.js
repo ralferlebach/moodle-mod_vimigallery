@@ -22,7 +22,6 @@
  */
 
 import Ajax from 'core/ajax';
-import Notification from 'core/notification';
 import SortableList from 'core/sortable_list';
 import {init as initCompare} from '../../amd/src/compare.js';
 import {init as initArrange} from '../../amd/src/arrange.js';
@@ -113,7 +112,14 @@ describe('arrange page', () => {
         list.appendChild(first);
         jest.runAllTimers();
         expect(Ajax.call).toHaveBeenCalledWith([{methodname: 'mod_vimigallery_reorder', args: {cmid: 9, itemids: [1, 3]}}], true, true, false, 60000);
-        expect(fail).toHaveBeenCalledWith(Notification.exception);
+        window.M = {str: {moodle: {servererror: 'No answer'}}};
+        fail.mock.calls[0][0]('timeout');
+        expect(document.querySelector('[role="alert"]').textContent).toBe('No answer');
+        fail.mock.calls[0][0]({errorcode: 'invalidsesskey', error: 'Session over'});
+        expect(document.querySelector('[role="alert"]').textContent).toBe('Session over');
+        window.M = undefined;
+        fail.mock.calls[0][0](undefined);
+        expect(document.querySelectorAll('[role="alert"]').length).toBe(1);
         jest.useRealTimers();
     });
 
