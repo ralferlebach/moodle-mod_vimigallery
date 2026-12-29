@@ -2,6 +2,14 @@
 
 
 
+## 1.2.0-dev, build 2026122907
+
+No changes to the plugin itself. A state for development, not for real use.
+
+### Build and tests
+- A browser story for a live gallery of quiz answers: an older map, a damaged one, and somebody who is taken out of
+  the group while the gallery is open. The browser workflow installs qtype_vimipad for it. (#26, #29)
+
 ## 1.2.0-dev, build 2026122906
 
 Needs mod_vimipad 2026122800, like before. A state for development, not for real use.
@@ -11,7 +19,6 @@ Needs mod_vimipad 2026122800, like before. A state for development, not for real
   empty tile, or missing, depending on how it was opened. (#29)
 - If the connection is lost, commenting, turning to the next map and arranging say so. With Moodle 4.5 to
   5.2 nothing happened. The message is where people are, not in a dialogue.
-
 - A live gallery of quiz answers could take a very long time if the database had not yet noticed how many
   attempts there are, as after a restore or on a new site. It now asks two simple questions instead of
   one complicated one.

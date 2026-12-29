@@ -15,8 +15,8 @@
 
 /**
  * User-story browser tests for mod_vimigallery, grouped by role. Each test
- * records a video on every run - see playwright.config.ts. Stories are specified
- * in ViMi_User_Stories.md. Requires a seeded, running site (see seed.php).
+ * records a video on every run - see playwright.config.ts. Requires a seeded,
+ * running site (see seed.php).
  */
 
 import {test, expect, Browser, Page} from '@playwright/test';
@@ -45,6 +45,16 @@ const nodeIn = (page: Page, label: string) => slide(page).locator('.vimipad-canv
 async function openGallery(page: Page, url: string): Promise<void> {
     await page.goto(url);
     await scriptsReady(page);
+}
+
+/** The teacher takes somebody into a group or out of it, on the page of Moodle for that. */
+async function changeMember(teacher: Page, group: string, user: TestUser, way: 'add' | 'remove'): Promise<void> {
+    await teacher.goto(`${env.baseURL}/group/members.php?group=${group}&lang=en`);
+    await scriptsReady(teacher);
+    const option = teacher.locator(`#${way}select option`, {hasText: user.fullname});
+    await teacher.locator(`#${way}select`).selectOption((await option.getAttribute('value'))!);
+    await teacher.locator(`#${way}`).click();
+    await expect(option).toHaveCount(0);
 }
 
 test.describe('mod_vimigallery - Teacher stories', () => {
@@ -358,20 +368,12 @@ test.describe('mod_vimigallery - a gallery as part of the course page', () => {
             }
             expect((await post('Not possible')).errorcode).toBe('requireloginerror');
         };
-        const member = async(list: string, button: string) => {
-            await teacher.goto(`${env.baseURL}/group/members.php?group=${env.groupB}&lang=en`);
-            await scriptsReady(teacher);
-            const option = teacher.locator(`#${list} option`, {hasText: env.student.fullname});
-            await teacher.locator(`#${list}`).selectOption((await option.getAttribute('value'))!);
-            await teacher.locator(`#${button}`).click();
-            await expect(option).toHaveCount(0);
-        };
 
         await closed();
         expect((await Promise.all(received)).join('\n').toLowerCase()).not.toContain('confidential');
 
         // The teacher takes the student into the group: now everything works, a comment included.
-        await member('addselect', 'add');
+        await changeMember(teacher, env.groupB, env.student, 'add');
         await openGallery(student, course);
         await activity.locator('.vimigallery').scrollIntoViewIfNeeded();
         const own = (label: string) => activity.locator('.vimigallery-slide:not([hidden]) .vimipad-canvas-node', {hasText: label});
@@ -389,7 +391,7 @@ test.describe('mod_vimigallery - a gallery as part of the course page', () => {
 
         // While the page is still open the student leaves the group. The next map has come in advance,
         // the one after it stays away.
-        await member('removeselect', 'remove');
+        await changeMember(teacher, env.groupB, env.student, 'remove');
         received.length = 0;
         await activity.locator('[data-vimigallery-next]').click();
         await expect.poll(async() => (await Promise.all(received)).join('\n')).toContain('requireloginerror');
@@ -400,6 +402,90 @@ test.describe('mod_vimigallery - a gallery as part of the course page', () => {
         await closed();
         expect((await Promise.all(received)).join('\n').toLowerCase()).not.toContain('confidential');
         await student.context().close();
+        await teacher.context().close();
+    });
+});
+
+test.describe('mod_vimigallery - answers of a quiz', () => {
+    test.skip(env.answersCmid === '', 'The question type ViMi Pad is not installed.');
+
+    // The quiz has separate groups, and a tutor sees the answers of their own group only.
+    test('Q1 - each place shows its own map or says why not, and access ends with the group', async ({browser}) => {
+        test.setTimeout(120_000);
+        const url = `${env.baseURL}/mod/vimigallery/view.php?id=${env.answersCmid}&lang=en`;
+        const teacher = await pageAs(browser, env.teacher);
+        const tutor = await pageAs(browser, env.tutor);
+        const received: Promise<string>[] = [];
+        tutor.on('response', response => {
+            if (/json|html/.test(response.headers()['content-type'] ?? '')) {
+                received.push(response.text().catch(() => ''));
+            }
+        });
+        const get = (itemid: string) => callService<{mapjson: string}>(
+            tutor, 'mod_vimigallery_get_item', {cmid: Number(env.answersCmid), itemid}
+        );
+        const next = tutor.locator('[data-vimigallery-next]');
+        const nodes = slide(tutor).locator('.vimipad-canvas-node');
+        const failure = slide(tutor).getByRole('alert');
+        const words = ['First', 'Second', '', 'Fourth', 'Fifth', 'Sixth'];
+        // The place on show has this map and no other one, or this message and no map.
+        const shows = async(number: number, message?: RegExp) => {
+            await expect(tutor.locator('[data-vimigallery-current]')).toHaveText(String(number));
+            if (message) {
+                await expect(failure).toHaveText(message);
+                await expect(nodes).toHaveCount(0);
+                return;
+            }
+            await expect(nodes).toHaveCount(1, {timeout: 30_000});
+            await expect(nodes).toContainText(`${words[number - 1]} answer`);
+            await expect(failure).toHaveCount(0);
+        };
+
+        // The second is written as older data can be. The third is damaged, and the ones after it are as good as ever.
+        await openGallery(tutor, url);
+        await expect(tutor.locator('.vimigallery-counter')).toContainText('1 / 6');
+        await shows(1);
+        await next.click();
+        await shows(2);
+        await next.click();
+        await shows(3, /map/i);
+        await next.click();
+        await shows(4);
+        expect((await get(env.answers[2])).errorcode).toBe('error:invalidmapvalue');
+        expect((await get(env.answers[5])).data!.mapjson).toContain('Sixth answer');
+
+        // While the gallery is open, the tutor is taken out of the group. The fifth map has come in advance. The
+        // last one is asked for now, and stays away.
+        await changeMember(teacher, env.groupA, env.tutor, 'remove');
+        try {
+            await tutor.waitForLoadState('networkidle');
+            received.length = 0;
+            await next.click();
+            await shows(5);
+            await expect.poll(async() => (await Promise.all(received)).join('\n')).toContain('invaliditem');
+            await next.click();
+            await shows(6, /\w/);
+            for (const item of env.answers) {
+                expect((await get(item)).errorcode).toBe('invaliditem');
+            }
+            await openGallery(tutor, url);
+            await expect(tutor.locator('.vimigallery-slide')).toHaveCount(0);
+            await tutor.goto(url.replace('view.php', 'compare.php') + `&left=${env.answers[0]}&right=${env.answers[1]}`);
+            await expect(tutor.locator('.vimipad-canvas-node')).toHaveCount(0);
+            const leaked = (await Promise.all(received)).join('\n');
+            expect(leaked).not.toMatch(/(First|Second|Third|Fourth|Fifth|Sixth) answer/);
+        } finally {
+            await changeMember(teacher, env.groupA, env.tutor, 'add');
+        }
+
+        // Back in the group everything is where it was.
+        await openGallery(tutor, url);
+        await shows(1);
+        for (const number of [2, 3, 4, 5, 6]) {
+            await next.click();
+            await shows(number, number === 3 ? /map/i : undefined);
+        }
+        await tutor.context().close();
         await teacher.context().close();
     });
 });

@@ -124,6 +124,14 @@ jobs:
           echo "mod_vimipad $CORE_SHA"
           cp -a /tmp/dep_vimipad "$DOCROOT/mod/vimipad"
           rm -rf "$DOCROOT/mod/vimipad/.git"
+          # For the story about answers of a quiz. If the ref above is a commit of mod_vimipad, the
+          # question type comes from its main branch.
+          peer=https://github.com/ralferlebach/moodle-qtype_vimipad.git
+          git clone --quiet --depth 1 --branch "$VIMIPAD_REF" "$peer" /tmp/peer_qtype \
+            || git clone --quiet --depth 1 --branch main "$peer" /tmp/peer_qtype
+          echo "qtype_vimipad $(git -C /tmp/peer_qtype rev-parse HEAD)"
+          cp -a /tmp/peer_qtype "$DOCROOT/question/type/vimipad"
+          rm -rf "$DOCROOT/question/type/vimipad/.git"
 
       # install.php WRITES config.php itself and aborts when one already exists
       # ("The configuration file config.php already exists"), so we must not

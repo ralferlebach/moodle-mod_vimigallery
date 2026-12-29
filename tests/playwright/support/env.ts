@@ -39,6 +39,11 @@ export interface GalleryEnv {
     groupB: string;
     planCmid: string;
     planItems: string[];
+    /** The live gallery of answers in a quiz, or '' without the question type; its maps; group A, and its tutor. */
+    answersCmid: string;
+    answers: string[];
+    groupA: string;
+    tutor: TestUser;
     teacher: TestUser;
     student: TestUser;
     /** Path to the display-check gallery, or '' when not seeded. */
@@ -78,6 +83,10 @@ export function readEnv(): GalleryEnv {
         groupB: need('VIMIGALLERY_GROUP_B'),
         planCmid: need('VIMIGALLERY_PLAN_CMID'),
         planItems: need('VIMIGALLERY_PLAN_ITEMS').split(','),
+        answersCmid: process.env.VIMIGALLERY_ANSWERS_CMID ?? '',
+        answers: (process.env.VIMIGALLERY_ANSWERS ?? '').split(','),
+        groupA: need('VIMIGALLERY_GROUP_A'),
+        tutor: {username: need('VIMIGALLERY_TUTOR'), password: need('VIMIGALLERY_TUTOR_PASS'), fullname: 'Uma Tutor'},
         teacher: {
             username: need('VIMIGALLERY_TEACHER'),
             password: need('VIMIGALLERY_TEACHER_PASS'),

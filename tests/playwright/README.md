@@ -1,7 +1,7 @@
 # mod_vimigallery — Playwright user-story tests
 
 Browser end-to-end tests that walk the real UI for each user role (Teacher,
-Student) as specified in the family-wide `ViMi_User_Stories.md`. **Every run
+Student). The comments in `stories.spec.ts` say what each story is about. **Every run
 records a video** — success as well as failure — so the HTML report shows real
 usage rather than a bare pass/fail list.
 
