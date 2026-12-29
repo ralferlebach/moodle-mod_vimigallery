@@ -34,6 +34,11 @@ export interface GalleryEnv {
     /** The workspaces of the two groups; the student belongs to group A. */
     workspaceA: string;
     workspaceB: string;
+    /** The course, group B, and the gallery on the course page that is for group B only, with its maps. */
+    course: string;
+    groupB: string;
+    planCmid: string;
+    planItems: string[];
     teacher: TestUser;
     student: TestUser;
     /** Path to the display-check gallery, or '' when not seeded. */
@@ -69,6 +74,10 @@ export function readEnv(): GalleryEnv {
         padCmid: need('VIMIGALLERY_PAD_CMID'),
         workspaceA: need('VIMIGALLERY_WORKSPACE_A'),
         workspaceB: need('VIMIGALLERY_WORKSPACE_B'),
+        course: need('VIMIGALLERY_COURSE'),
+        groupB: need('VIMIGALLERY_GROUP_B'),
+        planCmid: need('VIMIGALLERY_PLAN_CMID'),
+        planItems: need('VIMIGALLERY_PLAN_ITEMS').split(','),
         teacher: {
             username: need('VIMIGALLERY_TEACHER'),
             password: need('VIMIGALLERY_TEACHER_PASS'),

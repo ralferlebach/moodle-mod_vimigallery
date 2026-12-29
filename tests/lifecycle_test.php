@@ -211,7 +211,7 @@ final class lifecycle_test extends \advanced_testcase {
         ];
         foreach ([[$good, $good], [$bad, $clean]] as [$stored, $expected]) {
             $DB->update_record('vimigallery', (object) ($stored + ['id' => $gallery->id]));
-            $copy = duplicate_module($course, $cm);
+            $copy = $this->getDataGenerator()->get_plugin_generator('mod_vimigallery')->duplicate_activity((int) $cm->id);
             $restored = (array) $DB->get_record('vimigallery', ['id' => $copy->instance]);
             $this->assertEquals($expected, array_intersect_key($restored, $expected));
         }

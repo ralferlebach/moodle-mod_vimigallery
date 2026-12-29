@@ -295,6 +295,48 @@ $stored = add_moduleinfo((object) [
     'completioncommentsmin' => 0,
 ], $course);
 
+// A gallery that is part of the course page, for group B only. The course page says so to everybody.
+$plan = add_moduleinfo((object) [
+    'modulename' => 'vimigallery',
+    'module' => $module->id,
+    'course' => $course->id,
+    'section' => 1,
+    'visible' => 1,
+    'name' => 'For the other group',
+    'intro' => '',
+    'introformat' => FORMAT_HTML,
+    'displaymode' => 'course',
+    'showtabs' => 1,
+    'showauthors' => 1,
+    'sourcetype' => 'upload',
+    'freshness' => 'live',
+    'sourcemode' => 'reference',
+    'allowcomments' => 1,
+    'enablecompare' => 0,
+    'completioncommentsmin' => 0,
+    'availability' => json_encode(\core_availability\tree::get_root_json([
+        \availability_group\condition::get_json($groups['B']),
+    ])),
+], $course);
+$planitems = [];
+foreach (['First', 'Second', 'Third'] as $i => $word) {
+    $planitems[] = $DB->insert_record('vimigallery_item', (object) [
+        'galleryid' => (int) $plan->instance,
+        'sortorder' => $i,
+        'visible' => 1,
+        'sourcetype' => 'upload',
+        'profile' => 'conceptmap',
+        'mapjson' => json_encode([
+            'profile' => 'conceptmap', 'nodes' => [['stableid' => 'n1', 'label' => "$word confidential idea"]], 'relations' => [],
+        ]),
+        'authorname' => 'Confidential author',
+        'contenthash' => sha1($word),
+        'sourceuserid' => null,
+        'sourcekey' => 'upload:' . $word,
+        'timecreated' => $now,
+    ]);
+}
+
 echo "export VIMIGALLERY_BASE_URL='{$CFG->wwwroot}'\n";
 echo "export VIMIGALLERY_PATH='{$path}'\n";
 echo "export VIMIGALLERY_DISPLAY_PATH='{$displaypath}'\n";
@@ -303,6 +345,10 @@ echo "export VIMIGALLERY_STORED_CMID='{$stored->coursemodule}'\n";
 echo "export VIMIGALLERY_PAD_CMID='{$pad->coursemodule}'\n";
 echo "export VIMIGALLERY_WORKSPACE_A='{$workspaces['A']}'\n";
 echo "export VIMIGALLERY_WORKSPACE_B='{$workspaces['B']}'\n";
+echo "export VIMIGALLERY_COURSE='{$course->id}'\n";
+echo "export VIMIGALLERY_GROUP_B='{$groups['B']}'\n";
+echo "export VIMIGALLERY_PLAN_CMID='{$plan->coursemodule}'\n";
+echo "export VIMIGALLERY_PLAN_ITEMS='" . implode(',', $planitems) . "'\n";
 echo "export VIMIGALLERY_CMID='{$cmid}'\n";
 echo "export VIMIGALLERY_TEACHER='{$teacher->username}'\n";
 echo "export VIMIGALLERY_TEACHER_PASS='Vimi!gal_T1'\n";

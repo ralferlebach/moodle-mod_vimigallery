@@ -57,6 +57,12 @@ class qtype_source implements single_item_source {
     /** @var string Prefix of the identity of an answer, followed by attempt and slot. */
     private const SUBMISSION_KEY = 'qa';
 
+    /** @var int How much of a map is read to tell what it is. */
+    private const HEAD_LENGTH = 160;
+
+    /** @var string How a map begins that ViMi Pad has written: with its profile, then with something it always has. */
+    private const HEAD = '/^\{"profile":"(\w{1,40})",("layoutjson":"|("revision":\d+,)?"nodes":\[)/';
+
     /** @var int The course module id of the source quiz. */
     protected int $cmid;
 
@@ -132,7 +138,7 @@ class qtype_source implements single_item_source {
             return [];
         }
 
-        return $this->reference_items((int) $cm->instance, $context, $only);
+        return $this->reference_items((int) $cm->instance, $context, $only, $outline);
     }
 
     /**
@@ -298,9 +304,10 @@ class qtype_source implements single_item_source {
      * @param int $quizid The quiz instance id.
      * @param \context_module $context The quiz context.
      * @param string|null $only Read just the item with this id.
+     * @param bool $outline Leave out all maps but the first.
      * @return \stdClass[] The gallery items.
      */
-    protected function reference_items(int $quizid, \context_module $context, ?string $only = null): array {
+    private function reference_items(int $quizid, \context_module $context, ?string $only, bool $outline): array {
         $questions = [];
         foreach (\mod_quiz\question\bank\qbank_helper::get_question_structure($quizid, $context) as $slot) {
             if ($slot->qtype === 'vimipad') {
@@ -315,30 +322,35 @@ class qtype_source implements single_item_source {
         if ($only !== null) {
             $questions = array_values(array_filter($questions, static fn($question): bool => $question->originkey === $only));
         }
-        return $this->solutions($questions);
+        return $this->solutions($questions, $outline);
     }
 
     /**
      * The model solutions of questions as gallery items.
      *
      * @param \stdClass[] $questions Objects with questionid, originkey, questionslot and questionversion.
+     * @param bool $outline Leave out all maps but the first.
      * @return \stdClass[] The items of those that have a solution.
      */
-    private function solutions(array $questions): array {
+    private function solutions(array $questions, bool $outline = false): array {
         global $DB;
 
         if ($questions === []) {
             return [];
         }
-        [$insql, $params] = $DB->get_in_or_equal(array_column($questions, 'questionid'));
-        $maps = $DB->get_records_select_menu('qtype_vimipad_options', "questionid $insql", $params, '', 'questionid, referencemap');
-
+        $ids = $DB->get_records_list(
+            'qtype_vimipad_options',
+            'questionid',
+            array_column($questions, 'questionid'),
+            '',
+            'questionid, id'
+        );
         // A model solution is the teacher's work, never a learner's, so it names nobody.
-        return $this->normalise_entries(array_map(static function (\stdClass $question) use ($maps): \stdClass {
-            $question->mapjson = (string) ($maps[$question->questionid] ?? '');
+        return $this->items('qtype_vimipad_options', 'referencemap', array_map(static function (\stdClass $question) use ($ids) {
+            $question->mapid = (int) ($ids[$question->questionid]->id ?? 0);
             $question->authorname = '';
             return $question;
-        }, $questions));
+        }, $questions), $outline);
     }
 
     /**
@@ -355,7 +367,7 @@ class qtype_source implements single_item_source {
      * @param bool $outline Leave out all maps but the first.
      * @return \stdClass[] The visible submitted maps.
      */
-    protected function submission_items($cm, $context, int $userid, ?string $only = null, bool $outline = false): array {
+    private function submission_items($cm, $context, int $userid, ?string $only, bool $outline): array {
         global $DB;
 
         $filter = $this->attempt_filter($cm, $context, $userid);
@@ -377,15 +389,19 @@ class qtype_source implements single_item_source {
             0,
             self::MAX_ITEMS
         );
+        $onlyslot = null;
         if ($only !== null) {
-            $attempts = preg_match('/^' . self::SUBMISSION_KEY . '(\d+)_\d+$/', $only, $match)
-                ? array_intersect_key($attempts, [(int) $match[1] => true]) : [];
+            if (!preg_match('/^' . self::SUBMISSION_KEY . '(\d+)_(\d+)$/D', $only, $match)) {
+                return [];
+            }
+            $attempts = array_intersect_key($attempts, [(int) $match[1] => true]);
+            $onlyslot = (int) $match[2];
         }
         if (!$filter->all) {
             $attempts = $this->reviewable($cm, $context, $attempts, $userid);
         }
         $attempts = array_reverse($attempts, true);
-        $answers = $this->answers(array_column($attempts, 'uniqueid'));
+        $answers = $this->answers(array_column($attempts, 'uniqueid'), $onlyslot);
 
         // Author names in one query rather than one per attempt.
         $usercache = \mod_vimigallery\local\comment_service::author_names(
@@ -399,26 +415,18 @@ class qtype_source implements single_item_source {
                 // position: a new attempt arriving between the initial render
                 // and a lazy fetch would otherwise shift every later id onto
                 // a different learner's map.
-                $key = self::SUBMISSION_KEY . (int) $attempt->id . '_' . $slot;
-                if ($only !== null && $key !== $only) {
-                    continue;
-                }
                 $entries[] = (object) [
-                    'mapjson' => $answer->mapjson,
+                    'mapid' => (int) $answer->id,
                     'authorname' => $usercache[(int) $attempt->userid] ?? '',
                     'sourceuserid' => (int) $attempt->userid,
-                    'originkey' => $key,
+                    'originkey' => self::SUBMISSION_KEY . (int) $attempt->id . '_' . $slot,
                     'questionslot' => $slot,
-                    'questionversion' => $answer->version,
+                    'questionversion' => (int) $answer->version,
                 ];
             }
         }
 
-        $items = $this->normalise_entries($entries);
-        foreach (array_slice($items, $outline ? 1 : count($items)) as $item) {
-            $item->mapjson = '';
-        }
-        return $items;
+        return $this->items('question_attempt_step_data', 'value', $entries, $outline);
     }
 
     /**
@@ -509,84 +517,143 @@ class qtype_source implements single_item_source {
     }
 
     /**
-     * What was last answered to the ViMi Pad questions of these attempts, as they were attempted.
+     * Where the last answers to the ViMi Pad questions of these attempts are, as they were attempted.
      *
      * Read as question_attempt::get_last_qt_var() does, but for all attempts at once. To load
      * the question usage of every attempt would build all its questions for one text each.
+     * The answers themselves can be large and are not read here.
      *
      * @param int[] $usageids The question usages of the attempts.
-     * @return array<int,array<int,\stdClass>> By question usage and slot: mapjson, and version of the question.
+     * @param int|null $slot Only this place in the quiz.
+     * @return array<int,array<int,\stdClass>> By question usage and slot: id of the answer, and version of the question.
      */
-    private function answers(array $usageids): array {
+    private function answers(array $usageids, ?int $slot): array {
         global $DB;
 
         if ($usageids === []) {
             return [];
         }
-        [$insql, $params] = $DB->get_in_or_equal($usageids);
+        [$insql, $params] = $DB->get_in_or_equal($usageids, SQL_PARAMS_NAMED);
+        $where = '';
+        if ($slot !== null) {
+            $where = 'AND qa.slot = :slot';
+            $params['slot'] = $slot;
+        }
+        // A step saved in the background has a negative number. It counts if nothing came after it.
+        $counts = static fn(string $step): string => "($step.sequencenumber >= 0 OR -$step.sequencenumber > (
+            SELECT MAX(sequencenumber) FROM {question_attempt_steps} WHERE questionattemptid = qa.id))";
         $rows = $DB->get_records_sql(
-            "SELECT d.id, qa.id AS questionattemptid, qa.questionusageid, qa.slot, qv.version, s.sequencenumber,
-                    (SELECT MAX(sequencenumber) FROM {question_attempt_steps} WHERE questionattemptid = qa.id) AS laststep
+            "SELECT d.id, qa.questionusageid, qa.slot, qv.version
                FROM {question_attempts} qa
                JOIN {question} q ON q.id = qa.questionid
                JOIN {question_attempt_steps} s ON s.questionattemptid = qa.id
                JOIN {question_attempt_step_data} d ON d.attemptstepid = s.id AND d.name = 'answer'
           LEFT JOIN {question_versions} qv ON qv.questionid = q.id
-              WHERE q.qtype = 'vimipad' AND qa.questionusageid $insql
-           ORDER BY qa.slot, qa.id, ABS(s.sequencenumber)",
+              WHERE q.qtype = 'vimipad' AND qa.questionusageid $insql $where AND {$counts('s')} AND NOT EXISTS (
+                    SELECT 1
+                      FROM {question_attempt_steps} later
+                      JOIN {question_attempt_step_data} ld ON ld.attemptstepid = later.id AND ld.name = 'answer'
+                     WHERE later.questionattemptid = qa.id AND ABS(later.sequencenumber) > ABS(s.sequencenumber)
+                           AND {$counts('later')})
+           ORDER BY qa.slot, qa.id",
             $params
         );
-        $last = [];
-        foreach ($rows as $row) {
-            // A step saved in the background has a negative number. It counts if nothing came after it.
-            if ($row->sequencenumber >= 0 || -$row->sequencenumber > $row->laststep) {
-                $last[$row->questionattemptid] = $row;
-            }
-        }
-        // The maps can be large, so only those that count are read.
-        $maps = $DB->get_records_list('question_attempt_step_data', 'id', array_column($last, 'id'), '', 'id, value');
         $answers = [];
-        foreach ($last as $row) {
-            $answers[(int) $row->questionusageid][(int) $row->slot] = (object) [
-                'mapjson' => (string) $maps[$row->id]->value,
-                'version' => (int) $row->version,
-            ];
+        foreach ($rows as $row) {
+            $answers[(int) $row->questionusageid][(int) $row->slot] = $row;
         }
         return $answers;
     }
 
     /**
-     * Normalise and validate raw {mapjson, authorname} entries into items.
+     * The items for these entries, without those that hold no map.
      *
-     * @param \stdClass[] $entries The raw entries.
+     * @param string $table The table with the maps.
+     * @param string $field The field with the map.
+     * @param \stdClass[] $entries Objects with mapid (the record in this table), authorname, originkey, questionslot,
+     *     questionversion and for a submission sourceuserid.
+     * @param bool $outline Read and return only the first map, the others get an empty mapjson.
      * @return \stdClass[] The valid items in order.
      */
-    protected function normalise_entries(array $entries): array {
+    private function items(string $table, string $field, array $entries, bool $outline): array {
+        global $DB;
+
+        $read = static fn(array $ids): array => $ids === [] ? []
+            : $DB->get_records_list($table, 'id', $ids, '', "id, $field AS mapjson");
+        $ids = array_values(array_unique(array_column($entries, 'mapid')));
+        $maps = [];
+        if ($outline) {
+            // What is not written like a map of ViMi Pad has to be read to know whether it is one.
+            $heads = $this->heads($table, $field, $ids);
+            $maps = array_map([$this, 'parse'], $read(array_keys(array_filter($heads, 'is_null'))));
+            $maps += array_map(static fn(?string $profile): array => [$profile, null], $heads);
+        } else {
+            $maps = array_map([$this, 'parse'], $read($ids));
+        }
+
         $items = [];
-        $sortorder = 0;
         foreach ($entries as $entry) {
-            $decoded = json_decode($entry->mapjson, true);
-            if (!is_array($decoded) || !isset($decoded['nodes'])) {
+            $id = $entry->mapid;
+            if ($outline && $items === [] && isset($maps[$id]) && $maps[$id][1] === null) {
+                // This would be the first one, and that one is shown.
+                $maps[$id] = $this->parse($read([$id])[$id] ?? (object) ['mapjson' => '']);
+            }
+            if (($maps[$id][0] ?? null) === null) {
                 continue;
             }
-            $profile = isset($decoded['profile']) && is_string($decoded['profile'])
-                ? $decoded['profile'] : 'conceptmap';
-            $item = new \stdClass();
-            // A stable id derived from the attempt and slot, so a lazy fetch
-            // always returns the same submission it was rendered from.
-            $item->id = $entry->originkey;
-            $item->mapjson = $entry->mapjson;
-            $item->profile = \core_text::substr($profile, 0, 40);
-            $item->authorname = \core_text::substr($entry->authorname, 0, 255);
-            $item->sortorder = $sortorder++;
-            $item->visible = 1;
-            // Provenance must survive normalisation: without it the privacy API
-            // cannot find, export or remove a learner's materialised answer.
-            $item->sourceuserid = isset($entry->sourceuserid) ? (int) $entry->sourceuserid : null;
-            $item->questionslot = $entry->questionslot;
-            $item->questionversion = $entry->questionversion;
-            $items[] = $item;
+            $items[] = (object) [
+                // A stable id derived from the attempt and slot, so a lazy fetch
+                // always returns the same submission it was rendered from.
+                'id' => $entry->originkey,
+                'mapjson' => $outline && $items !== [] ? '' : $maps[$id][1],
+                'profile' => $maps[$id][0],
+                'authorname' => \core_text::substr($entry->authorname, 0, 255),
+                'sortorder' => count($items),
+                'visible' => 1,
+                // Provenance must survive: without it the privacy API
+                // cannot find, export or remove a learner's materialised answer.
+                'sourceuserid' => $entry->sourceuserid ?? null,
+                'questionslot' => $entry->questionslot,
+                'questionversion' => $entry->questionversion,
+            ];
         }
         return $items;
+    }
+
+    /**
+     * The profiles of maps, told from how the maps begin and end.
+     *
+     * @param string $table The table with the maps.
+     * @param string $field The field with the map.
+     * @param int[] $ids The records.
+     * @return array<int,string|null> By record. Null where this does not tell.
+     */
+    private function heads(string $table, string $field, array $ids): array {
+        global $DB;
+
+        if ($ids === []) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids);
+        $rows = $DB->get_records_select($table, "id $insql", $params, '', 'id, '
+            . $DB->sql_substr($field, 1, self::HEAD_LENGTH) . ' AS head, '
+            . $DB->sql_substr($field, $DB->sql_length($field), 1) . ' AS tail');
+        return array_map(static fn(\stdClass $row): ?string => $row->tail === '}'
+            && preg_match(self::HEAD, (string) $row->head, $match) ? $match[1] : null, $rows);
+    }
+
+    /**
+     * Read a map.
+     *
+     * @param \stdClass $record A record with its mapjson.
+     * @return array [string|null $profile, string $mapjson] The profile is null if this is no map.
+     */
+    private function parse(\stdClass $record): array {
+        $map = json_decode((string) $record->mapjson, true);
+        if (!is_array($map) || !isset($map['nodes'])) {
+            return [null, ''];
+        }
+        $profile = isset($map['profile']) && is_string($map['profile']) ? $map['profile'] : 'conceptmap';
+        return [\core_text::substr($profile, 0, 40), (string) $record->mapjson];
     }
 }

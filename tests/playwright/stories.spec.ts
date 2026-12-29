@@ -301,3 +301,84 @@ test.describe('mod_vimigallery - the current working state', () => {
         await teacher.context().close();
     });
 });
+
+test.describe('mod_vimigallery - a gallery as part of the course page', () => {
+    // The course page names the gallery and the group it is for. What is in it does not
+    // leave the server until somebody belongs to the group, and no longer than that.
+    test('C1 - maps, names and comments are only for those who may open the gallery', async ({browser}) => {
+        test.setTimeout(120_000);
+        const course = `${env.baseURL}/course/view.php?id=${env.course}&lang=en`;
+        const teacher = await pageAs(browser, env.teacher);
+        const student = await pageAs(browser, env.student);
+        // Moodle greets people on their first course page with a tour that covers it.
+        await student.addLocatorHandler(
+            student.locator('[data-flexitour="container"] [data-role="end"]'), async button => button.click()
+        );
+        const received: Promise<string>[] = [];
+        student.on('response', response => {
+            if (/json|html/.test(response.headers()['content-type'] ?? '')) {
+                received.push(response.text().catch(() => ''));
+            }
+        });
+        const activity = student.locator(`#module-${env.planCmid}`);
+        const get = (itemid: string) => callService<{mapjson: string}>(
+            student, 'mod_vimigallery_get_item', {cmid: Number(env.planCmid), itemid}
+        );
+        const post = (content: string) => callService(
+            student, 'mod_vimigallery_post_comment', {cmid: Number(env.planCmid), itemid: Number(env.planItems[0]), content}
+        );
+        const closed = async() => {
+            await openGallery(student, course);
+            await expect(activity).toContainText('For the other group');
+            await expect(activity).toContainText('Group B');
+            await expect(activity.locator('.vimigallery')).toHaveCount(0);
+            for (const item of env.planItems) {
+                expect((await get(item)).errorcode).toBe('requireloginerror');
+            }
+            expect((await post('Not possible')).errorcode).toBe('requireloginerror');
+        };
+        const member = async(list: string, button: string) => {
+            await teacher.goto(`${env.baseURL}/group/members.php?group=${env.groupB}&lang=en`);
+            await scriptsReady(teacher);
+            const option = teacher.locator(`#${list} option`, {hasText: env.student.fullname});
+            await teacher.locator(`#${list}`).selectOption((await option.getAttribute('value'))!);
+            await teacher.locator(`#${button}`).click();
+            await expect(option).toHaveCount(0);
+        };
+
+        await closed();
+        expect((await Promise.all(received)).join('\n').toLowerCase()).not.toContain('confidential');
+
+        // The teacher takes the student into the group: now everything works, a comment included.
+        await member('addselect', 'add');
+        await openGallery(student, course);
+        await activity.locator('.vimigallery').scrollIntoViewIfNeeded();
+        const own = (label: string) => activity.locator('.vimigallery-slide:not([hidden]) .vimipad-canvas-node', {hasText: label});
+        await expect(own('First confidential idea')).toHaveCount(1, {timeout: 30_000});
+        const text = `x < 5 & "y" <b>so</b> <img src="x" onerror="window.vimiattack = 1"> 水 ${Date.now()}`;
+        const comment = activity.locator('.vimigallery-slide:not([hidden]) .vimigallery-comment', {hasText: text});
+        await activity.locator('.vimigallery-slide:not([hidden]) [data-comment-input]').fill(text);
+        await activity.locator('.vimigallery-slide:not([hidden]) [data-comment-submit]').click();
+        await expect(comment).toHaveCount(1);
+        await openGallery(student, course);
+        await expect(comment).toHaveCount(1);
+        await expect(student.locator('img[src="x"]')).toHaveCount(0);
+        expect(await student.evaluate(() => (window as unknown as {vimiattack?: number}).vimiattack)).toBeUndefined();
+        await expect(own('First confidential idea')).toHaveCount(1, {timeout: 30_000});
+
+        // While the page is still open the student leaves the group. The next map has come in advance,
+        // the one after it stays away.
+        await member('removeselect', 'remove');
+        received.length = 0;
+        await activity.locator('[data-vimigallery-next]').click();
+        await expect.poll(async() => (await Promise.all(received)).join('\n')).toContain('requireloginerror');
+        await student.keyboard.press('Escape');
+        await activity.locator('.vimigallery').press('ArrowRight');
+        await expect(activity.locator('[data-vimigallery-current]')).toHaveText('3');
+        await expect(activity.locator('.vimipad-canvas-node', {hasText: 'Third confidential idea'})).toHaveCount(0);
+        await closed();
+        expect((await Promise.all(received)).join('\n').toLowerCase()).not.toContain('confidential');
+        await student.context().close();
+        await teacher.context().close();
+    });
+});

@@ -270,6 +270,53 @@ final class pages_test extends \advanced_testcase {
     }
 
     /**
+     * While somebody else changes the gallery, each button on the page says so and changes nothing.
+     * Afterwards it works, the same form included.
+     */
+    public function test_buttons_wait_their_turn(): void {
+        global $CFG, $DB;
+        $this->prepare(3);
+        $gen = $this->getDataGenerator();
+        $pad = $gen->create_module('vimipad', ['course' => $this->course->id]);
+        $gen->get_plugin_generator('mod_vimipad')->create_workspace($pad, (int) $gen->create_user()->id, []);
+        $DB->update_record('vimigallery', (object) ['id' => $this->gallery->id, 'sourcetype' => 'vimipad',
+            'sourcemode' => 'working', 'sourcecmid' => $pad->cmid, 'freshness' => 'static']);
+        $state = fn(): string => json_encode([
+            $DB->get_records('vimigallery_item', [], 'id'), $DB->get_records('vimigallery', [], 'id'),
+        ]);
+        require_once(__DIR__ . '/fixtures/impatient_lock_factory.php');
+        $CFG->lock_factory = fixtures\impatient_lock_factory::class;
+        $locks = \core\lock\lock_config::get_lock_factory('mod_vimigallery_items');
+        $sent = [
+            ['down', $this->items[0]], ['up', $this->items[2]],
+            ['hide', $this->items[1]], ['show', $this->items[1]], ['refresh', 0],
+        ];
+        foreach ($sent as [$action, $item]) {
+            $form = ['id' => $this->gallery->cmid, 'action' => $action, 'item' => $item];
+            $before = $state();
+            $events = $this->redirectEvents();
+            $lock = $locks->get_lock((string) $this->gallery->id, 0);
+            try {
+                $this->open('arrange.php', $form, true);
+                $this->fail("$action did not wait");
+            } catch (\moodle_exception $busy) {
+                // What Moodle prints for it is a sentence of its own, not the name of one.
+                $this->assertSame(['locktimeout', 'core_moodle'], [$busy->errorcode, $busy->module]);
+                $this->assertStringContainsString(get_string('locktimeout'), $busy->getMessage());
+                $this->assertStringNotContainsString('[[', $busy->getMessage());
+            } finally {
+                $lock->release();
+            }
+            $this->assertSame($before, $state(), $action);
+            $this->assertSame([], $events->get_events(), $action);
+            $this->act($form);
+            $this->assertNotSame($before, $state(), $action);
+            $this->assertNotSame([], $events->get_events(), $action);
+            $events->close();
+        }
+    }
+
+    /**
      * Copies of working states can be refreshed from the page. It names the owner of a
      * map only to those who may open the map.
      */

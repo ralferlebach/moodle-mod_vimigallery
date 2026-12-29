@@ -2,7 +2,7 @@
 
 
 
-## 1.1.1, build 2026122903
+## 1.1.1, build 2026122904
 
 A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
 
@@ -23,13 +23,16 @@ The security advisories that 1.1.0 announced are about version 1.0.0. There is n
   logs do not contain texts of maps or comments.
 
 ### Changed
-- A live gallery of quiz answers takes the same number of database queries for 1 and for 200
-  attempts. Turning to a map loads this one only.
+- A live gallery of quiz answers or model solutions takes the same number of database queries for
+  1 and for 200 attempts, and reads only the map that is shown first. Turning to a map loads this
+  one only, however many questions the quiz has. (#26)
 
 ### Documentation
 - The README says who sees what in a live gallery and in one with stored copies.
 
 ### Build and tests
+- A browser story for a gallery on the course page that is for one group only.
+- The buttons for arranging are tested while somebody else changes the gallery.
 - Updates of the test tools and the GitHub actions.
 
 ## 1.1.0, build 2026122800

@@ -56,8 +56,8 @@ final class source_limit_test extends \advanced_testcase {
     /** @var int The field, if the source is a database. */
     private int $fieldid = 0;
 
-    /** @var int The question, if the source is a quiz. */
-    private int $questionid = 0;
+    /** @var int[] The questions, if the source is a quiz. */
+    private array $questionids = [];
 
     /**
      * An activity of each kind and how a gallery refers to it.
@@ -81,9 +81,9 @@ final class source_limit_test extends \advanced_testcase {
         if ($kind === 'qtype') {
             $this->origin = $gen->create_module('quiz', ['course' => $this->course->id, 'sumgrades' => 1]);
             $questions = $gen->get_plugin_generator('core_question');
-            $this->questionid = (int) $questions
-                ->create_question('vimipad', 'stub', ['category' => $questions->create_question_category()->id])->id;
-            quiz_add_quiz_question($this->questionid, $this->origin);
+            $this->questionids = [(int) $questions
+                ->create_question('vimipad', 'stub', ['category' => $questions->create_question_category()->id])->id];
+            quiz_add_quiz_question($this->questionids[0], $this->origin);
             return ['sourcetype' => 'qtype', 'qtypesource' => $this->origin->cmid, 'sourcemode' => 'submissions'];
         }
         $this->origin = $gen->create_module('vimipad', ['course' => $this->course->id]);
@@ -138,9 +138,14 @@ final class source_limit_test extends \advanced_testcase {
         global $DB;
         $quba = \question_engine::make_questions_usage_by_activity('mod_quiz', \context_module::instance($this->origin->cmid));
         $quba->set_preferred_behaviour('deferredfeedback');
-        $slot = $quba->add_question(\question_bank::load_question($this->questionid), 1);
+        $slots = array_map(fn(int $id): int => $quba->add_question(\question_bank::load_question($id), 1), $this->questionids);
         $quba->start_all_questions();
-        $quba->process_action($slot, ['answer' => self::MAP]);
+        foreach ($slots as $slot) {
+            $quba->process_action($slot, ['answer' => self::MAP]);
+            if (count($slots) > 1) {
+                $quba->process_action($slot, ['answer' => self::MAP . ' ']);
+            }
+        }
         $quba->finish_all_questions();
         \question_engine::save_questions_usage_by_activity($quba);
         return $DB->insert_record('quiz_attempts', (object) [
@@ -321,6 +326,115 @@ final class source_limit_test extends \advanced_testcase {
         foreach ($reads as $name => $numbers) {
             $this->assertLessThanOrEqual($numbers[1], $numbers[source_interface::MAX_ITEMS], "$name: " . json_encode($reads));
             $this->assertLessThanOrEqual(20, max($numbers), "$name: " . json_encode($reads));
+        }
+    }
+
+    /**
+     * Do something and count what is read from the database meanwhile.
+     *
+     * @param callable $way What to do.
+     * @param int $limit From how many bytes a text is large.
+     * @return array [int $large, int $bytes, mixed $result] How many large texts, how much of
+     *     everything else, and what came out.
+     */
+    private function measure(callable $way, int $limit): array {
+        global $DB;
+        require_once(__DIR__ . '/fixtures/counting_database.php');
+        $real = $DB;
+        $DB = $counter = new fixtures\counting_database($real, $limit);
+        try {
+            $result = $way();
+        } finally {
+            $DB = $real;
+        }
+        return [$counter->large, $counter->bytes - $counter->large * $limit, $result];
+    }
+
+    /**
+     * From a quiz with large maps only those are read that somebody gets to see.
+     */
+    public function test_maps_of_a_quiz_are_read_one_at_a_time(): void {
+        global $DB;
+        $this->prepare('qtype');
+        // A second place with another question, and every answer changed a few times.
+        $questions = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $DB->get_field('question_bank_entries', 'questioncategoryid', []);
+        $this->questionids[] = (int) $questions->create_question('vimipad', 'stub', ['category' => $category])->id;
+        quiz_add_quiz_question($this->questionids[1], $this->origin);
+        $map = fn(string $name): string => json_encode([
+            'profile' => 'mindmap', 'layoutjson' => str_repeat('x', 1000), 'revision' => 1,
+            'nodes' => [['stableid' => 'n', 'label' => $name, 'content' => str_repeat('y', 30000)]], 'relations' => [],
+        ]);
+        $limit = 30000;
+        foreach (['reference', 'submissions'] as $mode) {
+            $source = new source\qtype_source((int) $this->origin->cmid, $mode);
+            $numbers = [];
+            $count = 0;
+            foreach ($mode === 'reference' ? [0] : [1, 20, source_interface::MAX_ITEMS] as $total) {
+                $this->add('qtype', $total - $count, 1000 + $count);
+                $count = $total;
+                foreach (['question_attempt_step_data' => 'value', 'qtype_vimipad_options' => 'referencemap'] as $table => $field) {
+                    foreach ($DB->get_records_select($table, $field === 'value' ? "name = 'answer'" : '1 = 1', [], 'id') as $row) {
+                        $DB->set_field($table, $field, $map("$table $row->id"), ['id' => $row->id]);
+                    }
+                }
+                $listed = $source->get_items();
+                $this->assertCount(2 * max(1, $total), $listed);
+                $this->assertCount(count($listed), array_unique(array_column($listed, 'mapjson')));
+                [$large, $rest, $outline] = $this->measure(fn() => $source->get_outline(), $limit);
+                $this->assertSame(1, $large, "$mode, outline of $total");
+                $numbers['outline'][$total] = $rest;
+                foreach ($listed as $number => $item) {
+                    if ($number > 0) {
+                        $item = clone $item;
+                        $item->mapjson = '';
+                    }
+                    $this->assertEquals($item, $outline[$number]);
+                }
+                $this->assertSame('mindmap', $outline[0]->profile);
+                [$large, $rest, $one] = $this->measure(fn() => $source->get_item(end($listed)->id), $limit);
+                $this->assertSame(1, $large, "$mode, one of $total");
+                $numbers['one'][$total] = $rest;
+                $last = clone end($listed);
+                $last->sortorder = 0;
+                $this->assertEquals($last, $one);
+            }
+            // The rest is a few hundred bytes for each map of the list.
+            foreach ($numbers as $way => $bytes) {
+                $this->assertLessThan(20000 + 1000 * 2 * max(1, $count), end($bytes), "$mode, $way: " . json_encode($numbers));
+            }
+        }
+    }
+
+    /**
+     * In a list there are only maps, however they are written. The first one is shown at once.
+     */
+    public function test_what_is_no_map_is_not_listed(): void {
+        global $DB;
+        $this->prepare('qtype');
+        $source = new source\qtype_source((int) $this->origin->cmid, 'submissions');
+        $values = [
+            'nonsense', '', '{"profile":"mindmap","layoutjson":"', '{"profile":"mindmap"}', '{"profile":"mindmap","layoutjson":"}',
+            '{"revision":0,"nodes":[],"profile":"argumentmap"}', '{"profile":"mindmap","nodes":[]}',
+            "{\n \"profile\": \"mindmap\",\n \"nodes\": []\n}\n", '{"nodes":null}', '{"profile":["x"],"nodes":[]}', '[]',
+        ];
+        $this->add('qtype', count($values), 1000);
+        $ids = $DB->get_fieldset_select('question_attempt_step_data', 'id', "name = 'answer' ORDER BY id");
+        $this->assertCount(count($values), $ids);
+        foreach ($ids as $number => $id) {
+            $DB->set_field('question_attempt_step_data', 'value', $values[$number], ['id' => $id]);
+        }
+        $listed = $source->get_items();
+        $this->assertSame(['argumentmap', 'mindmap', 'mindmap', 'conceptmap'], array_column($listed, 'profile'));
+        $outline = $source->get_outline();
+        $this->assertSame(array_column($listed, 'id'), array_column($outline, 'id'));
+        $this->assertSame(array_column($listed, 'profile'), array_column($outline, 'profile'));
+        $this->assertSame([$values[5], '', '', ''], array_column($outline, 'mapjson'));
+        foreach ($listed as $item) {
+            $this->assertSame($item->mapjson, $source->get_item($item->id)->mapjson);
+        }
+        foreach (['', 'qa', 'qa1', "{$listed[0]->id}\n", 'qa1_1_1', 'qe1'] as $other) {
+            $this->assertNull($source->get_item($other));
         }
     }
 
