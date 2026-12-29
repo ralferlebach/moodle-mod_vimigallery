@@ -79,6 +79,27 @@ Install the plugin like any other plugin to folder
 
 See http://docs.moodle.org/en/Installing_plugins for details on installing Moodle plugins
 
+Verifying a download
+--------------------
+
+Next to the ZIP every release has its SHA-256 checksum and, from 1.2.0 on, a signed statement about which commit
+and which workflow it was built from. GitHub signs it by means of Sigstore, so there is no key to download. With the
+command line tool of GitHub:
+
+`gh attestation verify moodle-mod_vimigallery-<version>.zip --repo ralferlebach/moodle-mod_vimigallery`
+
+The command fails if the file was changed or was not built by the pipeline of this repository. Without
+the tool, `sha256sum -c moodle-mod_vimigallery-<version>.zip.sha256` tells whether the file has arrived complete.
+
+
+
+Quick start
+-----------
+
+1. You need a course with a ViMi Pad activity in which somebody has handed in a map, or a map that was exported as a file.
+2. Add the activity "ViMi Gallery" to the course. Choose the ViMi Pad activity as the source and the submissions as what is shown, or upload the file.
+3. Save and open it. Turn the pages with the arrows. With comments switched on, readers can write below each map.
+
 
 Usage & Settings
 ----------------

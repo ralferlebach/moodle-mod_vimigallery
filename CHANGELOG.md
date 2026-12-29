@@ -2,6 +2,22 @@
 
 
 
+## 1.2.0-dev, build 2026122905
+
+No changes to the plugin itself. A state for development, not for real use.
+
+### Documentation
+- GOVERNANCE.md says who decides, who has which role and who has access. CODE_OF_CONDUCT.md says how
+  people treat each other here. (mod_vimipad #32)
+- Commits have to be signed off, see CONTRIBUTING.md. It also says how dependencies are chosen. (mod_vimipad #32)
+- docs/architecture.md describes the parts and interfaces, docs/security.md what is protected and how.
+  Working papers have moved out of the repository.
+- The README has a quick start and says how to verify a download.
+
+### Build and tests
+- A release is signed: a statement by Sigstore says from which commit and by which workflow the ZIP was
+  built. (mod_vimipad #32)
+
 ## 1.1.1, build 2026122904
 
 A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
