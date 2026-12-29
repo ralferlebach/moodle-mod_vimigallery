@@ -149,6 +149,10 @@ does in the editor, including its diagram form, and nothing on this page can mod
 **Pitfall:** a gallery in static mode will not show later edits until you refresh it. That is the
 point of the mode, but it surprises people who expect the album to follow the course.
 
+**Pitfall:** when a teacher opens a submission again in ViMi Pad, it is no submission any more. It leaves
+a live gallery at once. A saved copy stays, because it was published on purpose, until somebody refreshes
+the gallery.
+
 **Pitfall:** author names are only as meaningful as the source allows. Maps materialised from group
 work name the group's contributors, not a single author.
 

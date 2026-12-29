@@ -2,9 +2,11 @@
 
 
 
-## 1.1.1, build 2026122902
+## 1.1.1, build 2026122903
 
 A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
+
+The security advisories that 1.1.0 announced are about version 1.0.0. There is none for 1.1.1. (#28)
 
 ### Security
 - A gallery that is embedded in the course page shows its maps, names and comments only to
