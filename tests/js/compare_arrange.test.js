@@ -97,30 +97,91 @@ describe('comparison', () => {
 });
 
 describe('arrange page', () => {
-    test('a drop stores the order the list then has', () => {
-        jest.useFakeTimers();
-        const fail = jest.fn();
-        Ajax.call.mockReturnValue([{fail}]);
-        document.body.innerHTML = `<ul class="vimigallery-arrange-list">
-            <li data-itemid="3"></li><li data-itemid="1"></li></ul>`;
-        initArrange(9);
-        expect(SortableList).toHaveBeenCalledWith('.vimigallery-arrange-list', {moveHandlerSelector: '.vimigallery-drag-handle'});
-        const list = document.querySelector('ul');
-        const [first] = list.children;
-        first.dispatchEvent(new Event('sortablelist-drop'));
+    // The server: it has an order, and answers when the test wants it to.
+    let stored;
+    let requests;
+    const order = () => Array.from(document.querySelectorAll('li')).map((item) => Number(item.dataset.itemid));
+    const settle = async() => {
+        await jest.runAllTimersAsync();
+    };
+    // Somebody takes a map and drops it at the end.
+    const drop = async(itemid) => {
+        const item = document.querySelector(`[data-itemid="${itemid}"]`);
+        item.dispatchEvent(new Event('sortablelist-drop'));
         // The element reaches its place only after the event.
-        list.appendChild(first);
-        jest.runAllTimers();
-        expect(Ajax.call).toHaveBeenCalledWith([{methodname: 'mod_vimigallery_reorder', args: {cmid: 9, itemids: [1, 3]}}], true, true, false, 60000);
+        document.querySelector('ul').appendChild(item);
+        await settle();
+    };
+    const answer = async(index) => {
+        stored = requests[index].itemids;
+        requests[index].resolve({status: true});
+        await settle();
+    };
+    const lose = async(index, reason) => {
+        requests[index].reject(reason);
+        await settle();
+    };
+    const said = () => Array.from(document.querySelectorAll('[role="alert"]')).map((message) => message.textContent);
+
+    beforeEach(() => {
+        jest.useFakeTimers();
         window.M = {str: {moodle: {servererror: 'No answer'}}};
-        fail.mock.calls[0][0]('timeout');
-        expect(document.querySelector('[role="alert"]').textContent).toBe('No answer');
-        fail.mock.calls[0][0]({errorcode: 'invalidsesskey', error: 'Session over'});
-        expect(document.querySelector('[role="alert"]').textContent).toBe('Session over');
-        window.M = undefined;
-        fail.mock.calls[0][0](undefined);
-        expect(document.querySelectorAll('[role="alert"]').length).toBe(1);
-        jest.useRealTimers();
+        requests = [];
+        stored = [3, 1, 2];
+        Ajax.call.mockReset().mockImplementation(([{args}]) => [new Promise((resolve, reject) => {
+            requests.push({itemids: args.itemids, resolve, reject});
+        })]);
+        document.body.innerHTML = `<div><ul class="vimigallery-arrange-list">${stored
+            .map((id) => `<li data-itemid="${id}"><a href="#" class="vimigallery-drag-handle">${id}</a></li>`).join('')}</ul></div>`;
+        initArrange(9);
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    test('a drop stores the order the list then has', async() => {
+        expect(SortableList).toHaveBeenCalledWith('.vimigallery-arrange-list', {moveHandlerSelector: '.vimigallery-drag-handle'});
+        await drop(3);
+        expect(Ajax.call).toHaveBeenCalledWith(
+            [{methodname: 'mod_vimigallery_reorder', args: {cmid: 9, itemids: [1, 2, 3]}}], true, true, false, 60000
+        );
+        await answer(0);
+        expect([order(), stored, said()]).toEqual([[1, 2, 3], [1, 2, 3], []]);
+    });
+
+    test('an order that is not stored does not stay on the page, and the next attempt counts', async() => {
+        const reasons = [['timeout', 'No answer'], ['', 'No answer'], [undefined, 'No answer'],
+            [{errorcode: 'invalidsesskey', error: 'Session over'}, 'Session over']];
+        for (const [i, [reason, message]] of reasons.entries()) {
+            await drop(3);
+            document.querySelector('[data-itemid="3"] a').focus();
+            expect([order(), said()]).toEqual([[1, 2, 3], []]);
+            await lose(i, reason);
+            expect([order(), stored, said()]).toEqual([[3, 1, 2], [3, 1, 2], [message]]);
+            expect(document.activeElement.textContent).toBe('3');
+        }
+        await drop(3);
+        expect(said()).toEqual([]);
+        await answer(4);
+        expect([order(), stored, said()]).toEqual([[1, 2, 3], [1, 2, 3], []]);
+        // From now on this is the order to go back to.
+        await drop(1);
+        await lose(5, 'timeout');
+        expect([order(), stored, said()]).toEqual([[1, 2, 3], [1, 2, 3], ['No answer']]);
+    });
+
+    test('drops in a row are stored one after the other, and the last order wins', async() => {
+        await drop(3);
+        await drop(1);
+        await drop(2);
+        expect(requests.length).toBe(1);
+        // The first is lost, but the next one has everything in it.
+        await lose(0, 'timeout');
+        expect([requests.length, requests[1].itemids, order(), said()]).toEqual([2, [3, 1, 2], [3, 1, 2], []]);
+        await drop(3);
+        await answer(1);
+        expect([requests.length, requests[2].itemids]).toEqual([3, [1, 2, 3]]);
+        await lose(2, 'timeout');
+        expect([order(), stored, said()]).toEqual([[3, 1, 2], [3, 1, 2], ['No answer']]);
     });
 
     test('does nothing on a page without a list', () => {

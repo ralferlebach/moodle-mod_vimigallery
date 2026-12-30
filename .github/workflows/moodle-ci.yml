@@ -195,7 +195,7 @@ jobs:
       - name: Snapshot committed AMD build
         run: |
           mkdir -p /tmp/amdref
-          for m in viewer compare logic arrange; do
+          for m in viewer compare logic arrange failure; do
             cp moodle/mod/vimigallery/amd/build/$m.min.js     /tmp/amdref/
             cp moodle/mod/vimigallery/amd/build/$m.min.js.map /tmp/amdref/
           done
@@ -203,7 +203,7 @@ jobs:
       - name: Grunt - AMD modules (ESLint + build)
         working-directory: ${{ github.workspace }}/moodle/mod/vimigallery/amd
         run: |
-          for m in viewer compare logic arrange; do
+          for m in viewer compare logic arrange failure; do
             npx grunt amd \
               --files=mod/vimigallery/amd/src/$m.js \
               --max-lint-warnings=0
@@ -211,7 +211,7 @@ jobs:
 
       - name: Verify committed AMD build matches the rebuild
         run: |
-          for m in viewer compare logic arrange; do
+          for m in viewer compare logic arrange failure; do
             diff /tmp/amdref/$m.min.js     moodle/mod/vimigallery/amd/build/$m.min.js
             diff /tmp/amdref/$m.min.js.map moodle/mod/vimigallery/amd/build/$m.min.js.map
           done

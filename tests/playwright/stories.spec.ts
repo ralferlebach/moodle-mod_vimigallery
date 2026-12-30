@@ -103,6 +103,60 @@ test.describe('mod_vimigallery - Teacher stories', () => {
         await teacher.context().close();
         await student.context().close();
     });
+
+    // T3: an order that could not be stored does not stay on the page. The next attempt counts, and what is on
+    // the page is what is there after loading it again.
+    test('T3 - a lost order goes back to the stored one, and the next attempt counts', async ({browser}) => {
+        const teacher = await pageAs(browser, env.teacher);
+        const arrange = `${env.baseURL}/mod/vimigallery/arrange.php?id=${env.cmid}&lang=en`;
+        const order = () => teacher.locator('.vimigallery-arrange-list > [data-itemid]')
+            .evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.itemid));
+        const failure = teacher.locator('#region-main').getByRole('alert');
+        // Drag the first map below the second.
+        const drag = async() => {
+            const [first, second] = [0, 1].map(i => teacher.locator('.vimigallery-arrange-list > [data-itemid]').nth(i));
+            const from = (await first.locator('.vimigallery-drag-handle').boundingBox())!;
+            const to = (await second.boundingBox())!;
+            await teacher.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+            await teacher.mouse.down();
+            await teacher.mouse.move(from.x + from.width / 2, to.y + to.height / 2, {steps: 8});
+            await teacher.mouse.move(from.x + from.width / 2, to.y + to.height - 2, {steps: 8});
+            await teacher.mouse.up();
+        };
+        const open = async() => {
+            await teacher.goto(arrange);
+            await scriptsReady(teacher);
+        };
+        await open();
+        const before = await order();
+        expect(before.length).toBe(2);
+        const after = [...before].reverse();
+
+        const service = '**/lib/ajax/service.php**mod_vimigallery_reorder**';
+        await teacher.route(service, route => route.abort('internetdisconnected'));
+        const lost = teacher.waitForEvent('requestfailed', request => request.url().includes('mod_vimigallery_reorder'));
+        await drag();
+        await lost;
+        await expect(failure).toHaveText(/\w/);
+        expect(await order()).toEqual(before);
+        await teacher.unroute(service);
+        await open();
+        expect(await order()).toEqual(before);
+
+        try {
+            for (const expected of [after, before]) {
+                const saved = teacher.waitForResponse(response => response.url().includes('mod_vimigallery_reorder'));
+                await drag();
+                expect((await (await saved).json())[0].error).toBe(false);
+                expect(await order()).toEqual(expected);
+                await expect(failure).toHaveCount(0);
+                await open();
+                expect(await order()).toEqual(expected);
+            }
+        } finally {
+            await teacher.context().close();
+        }
+    });
 });
 
 test.describe('mod_vimigallery - Student stories', () => {

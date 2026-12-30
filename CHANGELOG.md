@@ -2,6 +2,18 @@
 
 
 
+## 1.2.0-dev, build 2026123000
+
+A state for development, not for real use.
+
+### Fixed
+- If a new order could not be stored, the page of the teacher kept showing it, although everybody else still got the old
+  one. Now the list goes back to the stored order, and the next attempt counts. Several moves in a row are sent one
+  after the other, so that an earlier one cannot arrive last. (ralferlebach/moodle-mod_vimipad#49)
+
+### Build and tests
+- The pipeline also builds `amd/src/failure.js` again and compares the result.
+
 ## 1.2.0-dev, build 2026122907
 
 No changes to the plugin itself. A state for development, not for real use.
