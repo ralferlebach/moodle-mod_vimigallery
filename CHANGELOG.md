@@ -2,6 +2,20 @@
 
 
 
+## 1.2.0-dev, build 2026123002
+
+Needs mod_vimipad 2026123002. A state for development, not for real use.
+
+### Changed
+- A map is drawn by its own diagram form, whatever has been noted down for it or for the activity. In the comparison,
+  two maps of different forms are each drawn by their own. (#31)
+- The canvas has no end, and two buttons show the whole map or bring back the regular size of 100 %. In the comparison
+  each side has its own. There are no buttons for changes any more, not even greyed-out ones. (#31)
+- Interim states of a map are not shown, only submissions or, where the gallery is set to it, the current state.
+
+### Build and tests
+- Browser stories show the 20 reference maps of mod_vimipad from every source, as they are now and as copies. (#31)
+
 ## 1.2.0-dev, build 2026123000
 
 A state for development, not for real use.

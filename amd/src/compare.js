@@ -75,7 +75,7 @@ export const init = (rootId) => {
                 },
                 profile: profile,
                 readonly: true,
-                formconfig: formconfigs[profile],
+                formconfigs: formconfigs,
                 initialView: 'canvas',
                 showViewToggle: false,
                 getString: getString,

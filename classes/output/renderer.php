@@ -61,9 +61,7 @@ class renderer extends plugin_renderer_base {
         $slides = [];
         $index = 0;
         foreach ($items as $item) {
-            if (!isset($formconfigs[$item->profile])) {
-                $formconfigs[$item->profile] = \mod_vimipad\profile\profiles::form_config($item->profile);
-            }
+            $formconfigs += \mod_vimipad\profile\profiles::form_configs($item->profile, (string) $item->mapjson);
             $slides[] = $this->render_slide($gallery, $item, $index, $rootid, $allcomments);
             $index++;
         }
@@ -404,9 +402,7 @@ class renderer extends plugin_renderer_base {
         $formconfigs = [];
         $panes = '';
         foreach (['left' => $compare->get_left(), 'right' => $compare->get_right()] as $side => $item) {
-            if (!isset($formconfigs[$item->profile])) {
-                $formconfigs[$item->profile] = \mod_vimipad\profile\profiles::form_config($item->profile);
-            }
+            $formconfigs += \mod_vimipad\profile\profiles::form_configs($item->profile, (string) $item->mapjson);
             $inputid = $rootid . '_' . $side . '_value';
             $containerid = $rootid . '_' . $side . '_editor';
             $header = html_writer::tag(

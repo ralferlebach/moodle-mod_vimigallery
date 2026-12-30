@@ -415,6 +415,148 @@ if (core_component::get_plugin_directory('qtype', 'vimipad')) {
     $answerscmid = $answers->coursemodule;
 }
 
+// The reference maps of ViMi Pad, which every way to the screen is compared with: as copies, as answers of a
+// quiz, as entries of a database and as maps that groups are working on.
+$referencedir = realpath($CFG->dirroot . '/mod/vimipad/tests/fixtures/representation');
+$references = json_decode(file_get_contents($referencedir . '/maps.json'));
+$referencegalleries = [];
+$gallery = static fn(string $name, array $source): stdClass => add_moduleinfo((object) ($source + [
+    'modulename' => 'vimigallery', 'module' => $module->id, 'course' => $course->id, 'section' => 1, 'visible' => 1,
+    'name' => $name, 'intro' => '', 'introformat' => FORMAT_HTML, 'displaymode' => 'page', 'showtabs' => 1,
+    'showauthors' => 1, 'freshness' => 'live', 'sourcemode' => 'reference', 'allowcomments' => 0, 'enablecompare' => 1,
+    'completioncommentsmin' => 0,
+]), $course);
+$copies = $gallery('Reference copies', ['sourcetype' => 'upload']);
+foreach ($references as $i => $map) {
+    $DB->insert_record('vimigallery_item', (object) [
+        // The profile was noted down wrongly for every other one. The map says it itself.
+        'galleryid' => (int) $copies->instance, 'sortorder' => $i, 'visible' => 1, 'sourcetype' => 'upload',
+        'profile' => $i % 2 ? 'conceptmap' : $map->profile, 'mapjson' => json_encode($map->stored), 'authorname' => $map->id,
+        'contenthash' => sha1($map->id), 'sourceuserid' => null, 'sourcekey' => 'upload:' . $map->id, 'timecreated' => $now,
+    ]);
+}
+$referencegalleries['copies'] = (int) $copies->coursemodule;
+
+if (core_component::get_plugin_directory('datafield', 'vimipad')) {
+    $database = add_moduleinfo((object) [
+        'modulename' => 'data', 'module' => $DB->get_field('modules', 'id', ['name' => 'data'], MUST_EXIST),
+        'course' => $course->id, 'section' => 1, 'visible' => 1, 'name' => 'Reference bank', 'intro' => '',
+        'introformat' => FORMAT_HTML,
+    ], $course);
+    $mapfield = (int) $DB->insert_record('data_fields', (object) [
+        'dataid' => $database->instance, 'type' => 'vimipad', 'name' => 'Map', 'description' => '', 'param1' => 'conceptmap',
+    ]);
+    foreach ($references as $i => $map) {
+        $record = $DB->insert_record('data_records', (object) [
+            'dataid' => $database->instance, 'userid' => $student->id, 'groupid' => 0, 'timecreated' => $now + $i,
+            'timemodified' => $now + $i, 'approved' => 1,
+        ]);
+        $DB->insert_record('data_content', (object) [
+            'fieldid' => $mapfield, 'recordid' => $record, 'content' => json_encode($map->stored),
+        ]);
+    }
+    foreach (['live', 'snapshot'] as $freshness) {
+        $referencegalleries["database, $freshness"] = (int) $gallery("Reference entries, $freshness", [
+            'sourcetype' => 'datafield', 'datafieldsource' => $database->coursemodule . ':' . $mapfield, 'freshness' => $freshness,
+        ])->coursemodule;
+    }
+}
+
+if ($answerscmid !== '') {
+    $quizsettings = [
+        'modulename' => 'quiz', 'module' => $DB->get_field('modules', 'id', ['name' => 'quiz'], MUST_EXIST),
+        'course' => $course->id, 'section' => 1, 'visible' => 1, 'intro' => '',
+        'introformat' => FORMAT_HTML, 'preferredbehaviour' => 'deferredfeedback', 'attempts' => 0, 'grade' => 100,
+        'timeopen' => 0, 'timeclose' => 0, 'timelimit' => 0, 'overduehandling' => 'autosubmit', 'graceperiod' => 0,
+        'grademethod' => 1, 'decimalpoints' => 2, 'questiondecimalpoints' => -1, 'questionsperpage' => 1, 'navmethod' => 'free',
+        'shuffleanswers' => 1, 'sumgrades' => 0, 'quizpassword' => '', 'password' => '', 'subnet' => '', 'browsersecurity' => '-',
+        'delay1' => 0, 'delay2' => 0, 'showuserpicture' => 0, 'showblocks' => 0, 'completionattemptsexhausted' => 0,
+        'completionminattempts' => 0, 'allowofflineattempts' => 0,
+    ];
+    $quizinfo = add_moduleinfo((object) (['name' => 'Reference quiz'] + $quizsettings), $course);
+    $quiz = $DB->get_record('quiz', ['id' => $quizinfo->instance], '*', MUST_EXIST);
+    quiz_add_quiz_question($questionid, $quiz, 0, 1);
+    foreach ($references as $i => $map) {
+        $usage = question_engine::make_questions_usage_by_activity('mod_quiz', context_module::instance($quizinfo->coursemodule));
+        $usage->set_preferred_behaviour('deferredfeedback');
+        $slot = $usage->add_question(question_bank::load_question($questionid), 1);
+        $usage->start_all_questions();
+        $usage->process_action($slot, ['answer' => json_encode($map->stored)]);
+        $usage->finish_all_questions();
+        question_engine::save_questions_usage_by_activity($usage);
+        $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quiz->id, 'userid' => $student->id, 'attempt' => $i + 1, 'uniqueid' => $usage->get_id(),
+            'layout' => '1,0', 'currentpage' => 0, 'preview' => 0, 'state' => 'finished', 'timestart' => $now + $i,
+            'timefinish' => $now + $i, 'timemodified' => $now + $i, 'sumgrades' => 0,
+        ]);
+    }
+    // The same maps as reference solutions, each in a question of its own.
+    $solutions = add_moduleinfo((object) (['name' => 'Reference solutions'] + $quizsettings), $course);
+    $solved = $DB->get_record('quiz', ['id' => $solutions->instance], '*', MUST_EXIST);
+    foreach ($references as $i => $map) {
+        $entryid = $DB->insert_record('question_bank_entries', (object) [
+            'questioncategoryid' => $category->id, 'idnumber' => null, 'ownerid' => $teacher->id,
+        ]);
+        $solution = $DB->get_record('question', ['id' => $questionid], '*', MUST_EXIST);
+        unset($solution->id);
+        [$solution->name, $solution->stamp] = ["Solution $map->id", make_unique_id_code()];
+        $solution->id = $DB->insert_record('question', $solution);
+        $DB->insert_record('question_versions', (object) [
+            'questionbankentryid' => $entryid, 'version' => 1, 'questionid' => $solution->id, 'status' => 'ready',
+        ]);
+        $DB->insert_record('qtype_vimipad_options', (object) [
+            'questionid' => $solution->id, 'profile' => $map->profile, 'allowedshapes' => '',
+            'referencemap' => json_encode($map->stored), 'minnodes' => 0, 'minrelations' => 0,
+        ]);
+        quiz_add_quiz_question($solution->id, $solved, $i + 1, 1);
+    }
+    foreach (['live', 'snapshot'] as $freshness) {
+        $referencegalleries["quiz references, $freshness"] = (int) $gallery("Reference solutions, $freshness", [
+            'sourcetype' => 'qtype', 'qtypesource' => (int) $solutions->coursemodule, 'sourcemode' => 'reference',
+            'freshness' => $freshness,
+        ])->coursemodule;
+        $referencegalleries["quiz answers, $freshness"] = (int) $gallery("Reference answers, $freshness", [
+            'sourcetype' => 'qtype', 'qtypesource' => (int) $quizinfo->coursemodule, 'sourcemode' => 'submissions',
+            'freshness' => $freshness,
+        ])->coursemodule;
+    }
+}
+
+// An activity has one form. Each of these has a reference solution and somebody at work, who hands in later.
+foreach ($references as $map) {
+    if (!in_array($map->id, ['all-flow', 'structure-fishbone', 'nested', 'routed-mindmap'])) {
+        continue;
+    }
+    $work = add_moduleinfo((object) [
+        'modulename' => 'vimipad', 'module' => $padmodule->id, 'course' => $course->id, 'section' => 1, 'visible' => 1,
+        'name' => 'Reference ' . $map->id, 'intro' => '', 'introformat' => FORMAT_HTML, 'defaultprofile' => $map->profile,
+        'collaborationmode' => 0, 'gradingmode' => 0, 'aienabled' => 0,
+    ], $course);
+    $instance = $DB->get_record('vimipad', ['id' => $work->instance], '*', MUST_EXIST);
+    $workcontext = context_module::instance($work->coursemodule);
+    $service = new \mod_vimipad\local\service\workspace_service();
+    $workspace = $service->get_or_create_for_user($instance, $workcontext, (int) $student->id);
+    (new \mod_vimipad\local\service\import_service())->import_json(json_encode([
+        'generator' => 'mod_vimipad', 'formatversion' => 1, 'profile' => $map->profile, 'data' => $map->stored,
+    ]), $workspace, (int) $student->id, 'replace');
+    $DB->set_field('vimipad', 'referencemapjson', json_encode($map->stored), ['id' => $instance->id]);
+    foreach (['reference', 'working', 'submissions'] as $mode) {
+        if ($mode === 'submissions') {
+            $workspace = $service->find_for_user($instance, (int) $student->id);
+            (new \mod_vimipad\local\service\snapshot_service())
+                ->create_submission($instance, $workspace, $workcontext, (int) $student->id);
+        }
+        foreach (['live', 'snapshot'] as $freshness) {
+            $referencegalleries["$map->id, $mode, $freshness"] = (int) $gallery("$map->id, $mode, $freshness", [
+                'sourcetype' => 'vimipad', 'vimipadsource' => (int) $work->coursemodule, 'sourcemode' => $mode,
+                'freshness' => $freshness,
+            ])->coursemodule;
+        }
+    }
+}
+
+echo "export VIMIPAD_REFERENCE_DIR='{$referencedir}'\n";
+echo "export VIMIGALLERY_REFERENCES='" . json_encode($referencegalleries) . "'\n";
 echo "export VIMIGALLERY_BASE_URL='{$CFG->wwwroot}'\n";
 echo "export VIMIGALLERY_PATH='{$path}'\n";
 echo "export VIMIGALLERY_DISPLAY_PATH='{$displaypath}'\n";

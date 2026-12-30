@@ -67,7 +67,7 @@ describe('gallery viewer', () => {
         window.require = (names, callback) => callback({mountValue});
         window.M = {str: {'mod_vimipad': {known: 'Known'}, moodle: {servererror: 'No answer'}}};
         Ajax.call.mockImplementation(([{methodname, args}]) => [methodname === 'mod_vimigallery_get_item'
-            ? Promise.resolve({mapjson: `{"n":${args.itemid}}`, profile: 'flow', formconfig: '{"x":1}'})
+            ? Promise.resolve({mapjson: `{"n":${args.itemid}}`, profile: 'flow', formconfigs: '{"flow":{"x":1}}'})
             : Promise.resolve({authorname: 'Ann', content: args.content})]);
     });
 
@@ -78,7 +78,7 @@ describe('gallery viewer', () => {
         expect(mounted()).toEqual(['e0', 'e1']);
         const config = mountValue.mock.calls[0][1];
         expect(config).toMatchObject({
-            value: '{"n":0}', readonly: true, profile: 'flow', formconfig: {x: 1}, showViewToggle: true,
+            value: '{"n":0}', readonly: true, profile: 'flow', formconfigs: {flow: {x: 1}}, showViewToggle: true,
         });
         expect(config.getString('known')).toBe('Known');
         expect(config.getString('unknown')).toBeUndefined();
@@ -155,10 +155,10 @@ describe('gallery viewer', () => {
         init('g', false, 7, false);
         await settle();
         expect(document.querySelector('#e1 [role="alert"]').textContent).toBe('<b>Damaged</b>');
-        Ajax.call.mockImplementationOnce(() => [Promise.resolve({mapjson: '{}', profile: 'mindmap', formconfig: '{"y":2}'})]);
+        Ajax.call.mockImplementationOnce(() => [Promise.resolve({mapjson: '{}', profile: 'mindmap', formconfigs: '{"mindmap":{"y":2}}'})]);
         root.querySelector('[data-vimigallery-next]').click();
         await settle();
-        expect(mountValue.mock.calls[1][1]).toMatchObject({profile: 'mindmap', formconfig: {y: 2}});
+        expect(mountValue.mock.calls[1][1]).toMatchObject({profile: 'mindmap', formconfigs: {mindmap: {y: 2}}});
     });
 
     test('sends a comment, shows it as text and empties the box', async() => {
@@ -240,7 +240,7 @@ describe('gallery viewer', () => {
         expect(shown()).toEqual(['2']);
         expect(mounted()).toEqual(['e0']);
         const config = mountValue.mock.calls[0][1];
-        expect(config).toMatchObject({value: '', profile: 'conceptmap', formconfig: undefined});
+        expect(config).toMatchObject({value: '', profile: 'conceptmap', formconfigs: {}});
         expect(config.getString('known')).toBeUndefined();
         delete window.M;
         expect(config.getString('known')).toBeUndefined();
@@ -254,6 +254,6 @@ describe('gallery viewer', () => {
         root.querySelector('textarea').value = 'Text';
         root.querySelector('[data-comment-submit]').click();
         expect(Ajax.call).not.toHaveBeenCalled();
-        expect(mountValue.mock.calls[0][1].formconfig).toBeUndefined();
+        expect(mountValue.mock.calls[0][1].formconfigs).toEqual({});
     });
 });

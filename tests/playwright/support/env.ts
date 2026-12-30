@@ -48,6 +48,9 @@ export interface GalleryEnv {
     student: TestUser;
     /** Path to the display-check gallery, or '' when not seeded. */
     displayPath: string;
+    /** The folder of the reference maps, and the galleries that show them, by what they show. */
+    referenceDir: string;
+    references: Record<string, number>;
 }
 
 /**
@@ -73,6 +76,8 @@ export function readEnv(): GalleryEnv {
         // The gallery holding one map in snapshot shape; optional so an older
         // seed still runs the other stories.
         displayPath: process.env.VIMIGALLERY_DISPLAY_PATH ?? '',
+        referenceDir: need('VIMIPAD_REFERENCE_DIR'),
+        references: JSON.parse(need('VIMIGALLERY_REFERENCES')),
         cmid: need('VIMIGALLERY_CMID'),
         workingCmid: need('VIMIGALLERY_WORKING_CMID'),
         storedCmid: need('VIMIGALLERY_STORED_CMID'),
@@ -158,4 +163,13 @@ export async function callService<T>(
         const [answer] = await response.json();
         return answer.error ? {errorcode: answer.exception.errorcode} : {data: answer.data};
     }, [methodname, args] as [string, Record<string, unknown>]);
+}
+
+/** A reference map of ViMi Pad, and how to compare a drawing with it. See its tests/fixtures/representation/browser.js. */
+export interface ReferenceMap {id: string; profile: string; stored: {nodes: object[]}}
+export interface Reference {
+    maps: ReferenceMap[];
+    deviationsOf: (
+        svg: import('@playwright/test').Locator, map: ReferenceMap, suite: string, path: string, byorder?: boolean
+    ) => Promise<string[]>;
 }

@@ -44,7 +44,7 @@ describe('comparison', () => {
         initCompare('c');
         expect(mountValue.mock.calls.map(([element, config]) => [element.dataset.compareSide, config.value, config.readonly]))
             .toEqual([['left', '{"side":"left"}', true], ['right', '{"side":"right"}', true]]);
-        expect(mountValue.mock.calls[1][1].formconfig).toEqual({t: 1});
+        expect(mountValue.mock.calls[1][1].formconfigs).toEqual({tree: {t: 1}});
         expect(mountValue.mock.calls[1][1].getString('known')).toBe('Known');
         expect(mountValue.mock.calls[1][1].onChange()).toBeUndefined();
     });
@@ -69,7 +69,7 @@ describe('comparison', () => {
         document.querySelector('[data-compare-couple]').remove();
         initCompare('c');
         const config = mountValue.mock.calls[0][1];
-        expect([config.value, config.formconfig, config.getString('known')]).toEqual(['', undefined, undefined]);
+        expect([config.value, config.formconfigs, config.getString('known')]).toEqual(['', {}, undefined]);
         document.getElementById('c_formconfigs').remove();
         delete window.M;
         initCompare('c');
@@ -92,7 +92,7 @@ describe('comparison', () => {
         document.getElementById('l').remove();
         initCompare('c');
         expect(mountValue).toHaveBeenCalledTimes(1);
-        expect(mountValue.mock.calls[0][1].formconfig).toBeUndefined();
+        expect(mountValue.mock.calls[0][1].formconfigs).toEqual({});
     });
 });
 

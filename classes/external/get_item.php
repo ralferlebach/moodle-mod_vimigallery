@@ -80,7 +80,9 @@ class get_item extends external_api {
             'profile' => (string) $item->profile,
             'mapjson' => (string) $item->mapjson,
             // The page has the settings of the forms it knows of. Which one this is may show only now.
-            'formconfig' => json_encode(\mod_vimipad\profile\profiles::form_config((string) $item->profile)),
+            'formconfigs' => json_encode(
+                \mod_vimipad\profile\profiles::form_configs((string) $item->profile, (string) $item->mapjson)
+            ),
         ];
     }
 
@@ -94,7 +96,7 @@ class get_item extends external_api {
             'itemid' => new external_value(PARAM_ALPHANUMEXT, 'The item id'),
             'profile' => new external_value(PARAM_ALPHANUMEXT, 'The diagram profile'),
             'mapjson' => new external_value(PARAM_RAW, 'The serialised map'),
-            'formconfig' => new external_value(PARAM_RAW, 'The settings of the diagram form as JSON'),
+            'formconfigs' => new external_value(PARAM_RAW, 'The settings of the diagram form by profile, as JSON'),
         ]);
     }
 }

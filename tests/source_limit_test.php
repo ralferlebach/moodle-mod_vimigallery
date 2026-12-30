@@ -522,7 +522,7 @@ final class source_limit_test extends \advanced_testcase {
         );
         $answer = $ask();
         $this->assertSame('mindmap', $answer['profile']);
-        $this->assertSame('mindmap', json_decode($answer['formconfig'])->profile);
+        $this->assertSame('mindmap', json_decode($answer['formconfigs'])->mindmap->profile);
         $DB->set_field_select('question_attempt_step_data', 'value', $ways[2], $answers);
         try {
             $ask();

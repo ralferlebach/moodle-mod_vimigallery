@@ -79,7 +79,7 @@ const mountOne = (mount, showtabs, cmid) => {
                 },
                 profile: mount.profile,
                 readonly: true,
-                formconfig: mount.formconfig,
+                formconfigs: mount.formconfigs,
                 initialView: 'canvas',
                 showViewToggle: showtabs === true,
                 getString: getString,
@@ -98,7 +98,7 @@ const mountOne = (mount, showtabs, cmid) => {
             input.value = item.mapjson;
             // Only the map itself says for sure which diagram form it has.
             mount.profile = item.profile;
-            mount.formconfig = JSON.parse(item.formconfig);
+            mount.formconfigs = JSON.parse(item.formconfigs);
             container.classList.remove('vimigallery-loading');
             mountWith(item.mapjson);
             return item;
@@ -151,7 +151,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
             containerid: container.id,
             inputid: container.getAttribute('data-input'),
             profile: profile,
-            formconfig: formconfigs[profile],
+            formconfigs: formconfigs,
             itemid: container.getAttribute('data-itemid'),
         };
     });
