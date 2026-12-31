@@ -2,6 +2,10 @@
 
 
 
+## 1.2.0-dev, build 2026123100
+
+No changes to the plugin itself. Needs mod_vimipad 2026123100. A state for development, not for real use.
+
 ## 1.2.0-dev, build 2026123002
 
 Needs mod_vimipad 2026123002. A state for development, not for real use.

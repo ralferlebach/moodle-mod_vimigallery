@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version = 2026123002;
+$plugin->version = 2026123100;
 $plugin->requires = 2024100700; // Moodle 4.5.
 $plugin->supported = [405, 503];
 $plugin->component = 'mod_vimigallery';
@@ -32,5 +32,5 @@ $plugin->maturity = MATURITY_ALPHA;
 $plugin->release = '1.2.0-dev';
 
 $plugin->dependencies = [
-    'mod_vimipad' => 2026123002,
+    'mod_vimipad' => 2026123100,
 ];
