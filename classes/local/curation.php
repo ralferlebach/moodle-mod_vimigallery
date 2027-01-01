@@ -43,13 +43,14 @@ class curation {
      * @return void
      */
     public static function move(int $galleryid, int $itemid, string $direction): void {
-        self::exclusively($galleryid, static function () use ($galleryid, $itemid, $direction): void {
+        self::arrange($galleryid, 'order', 0, static function () use ($galleryid, $itemid, $direction): bool {
             global $DB;
 
             $items = array_values($DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             ));
 
             $index = null;
@@ -60,19 +61,19 @@ class curation {
                 }
             }
             if ($index === null) {
-                return;
+                return false;
             }
 
             $swap = $direction === self::UP ? $index - 1 : $index + 1;
             if ($swap < 0 || $swap >= count($items)) {
-                return;
+                return false;
             }
 
             $tmp = $items[$index];
             $items[$index] = $items[$swap];
             $items[$swap] = $tmp;
 
-            self::write_order($items);
+            return self::write_order($items);
         });
     }
 
@@ -85,13 +86,16 @@ class curation {
      * @return void
      */
     public static function set_visible(int $galleryid, int $itemid, bool $visible): void {
-        self::exclusively($galleryid, static function () use ($galleryid, $itemid, $visible): void {
+        $change = $visible ? 'show' : 'hide';
+        self::arrange($galleryid, $change, $itemid, static function () use ($galleryid, $itemid, $visible): bool {
             global $DB;
 
-            if (!$DB->record_exists('vimigallery_item', ['id' => $itemid, 'galleryid' => $galleryid])) {
-                return;
+            // Only a map that is not in this state already: a second click changes nothing.
+            $item = ['id' => $itemid, 'galleryid' => $galleryid, 'visible' => $visible ? 0 : 1];
+            if (!$DB->record_exists('vimigallery_item', $item)) {
+                return false;
             }
-            $DB->set_field('vimigallery_item', 'visible', $visible ? 1 : 0, ['id' => $itemid]);
+            return $DB->set_field('vimigallery_item', 'visible', $visible ? 1 : 0, ['id' => $itemid]);
         });
     }
 
@@ -102,15 +106,16 @@ class curation {
      * @return void
      */
     public static function normalise(int $galleryid): void {
-        self::exclusively($galleryid, static function () use ($galleryid): void {
+        self::arrange($galleryid, 'order', 0, static function () use ($galleryid): bool {
             global $DB;
 
             $items = array_values($DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             ));
-            self::write_order($items);
+            return self::write_order($items);
         });
     }
 
@@ -125,13 +130,14 @@ class curation {
      * @return void
      */
     public static function set_order(int $galleryid, array $itemids): void {
-        self::exclusively($galleryid, static function () use ($galleryid, $itemids): void {
+        self::arrange($galleryid, 'order', 0, static function () use ($galleryid, $itemids): bool {
             global $DB;
 
             $existing = $DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             );
             $ordered = [];
             foreach ($itemids as $id) {
@@ -145,36 +151,98 @@ class curation {
                     $ordered[$id] = $row;
                 }
             }
-            self::write_order(array_values($ordered));
+            return self::write_order(array_values($ordered));
         });
     }
 
     /**
-     * Do something to the items while nobody else does, a refresh included.
+     * Bring the stored maps up to date with their source.
      *
      * @param int $galleryid The gallery instance id.
-     * @param callable $work What to do. All of it happens or nothing.
-     * @return void
+     * @return int How many maps were kept without being updated.
      */
-    private static function exclusively(int $galleryid, callable $work): void {
+    public static function refresh(int $galleryid): int {
         global $CFG;
 
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
-        vimigallery_exclusively($galleryid, $work);
+        $context = self::context($galleryid);
+        [$kept, $changed] = vimigallery_exclusively($galleryid, static function () use ($galleryid, $context): array {
+            $before = self::fingerprint($galleryid);
+            $kept = vimigallery_write_items($galleryid, $context, false);
+            return [$kept, self::fingerprint($galleryid) !== $before];
+        });
+        if ($changed) {
+            \mod_vimigallery\event\maps_refreshed::create([
+                'context' => $context, 'objectid' => $galleryid, 'other' => ['kept' => $kept],
+            ])->trigger();
+        }
+        return $kept;
+    }
+
+    /**
+     * What a refresh can change about the stored maps.
+     *
+     * @param int $galleryid The gallery instance id.
+     * @return string
+     */
+    private static function fingerprint(int $galleryid): string {
+        global $DB;
+
+        return json_encode($DB->get_records('vimigallery_item', ['galleryid' => $galleryid], 'id', 'id, sortorder, sourcekey,
+            contenthash, profile, authorname, sourceuserid, questionslot, questionversion'));
+    }
+
+    /**
+     * Change the arrangement while nobody else does, a refresh included, and log it.
+     *
+     * Logged is what has really happened: nothing if the work fails, and nothing if there
+     * was nothing to change.
+     *
+     * @param int $galleryid The gallery instance id.
+     * @param string $change What is changed: order, hide or show.
+     * @param int $itemid The map it is about, or 0 for all.
+     * @param callable $work What to do. All of it happens or nothing. Returns whether it changed something.
+     * @return void
+     */
+    private static function arrange(int $galleryid, string $change, int $itemid, callable $work): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
+        if (vimigallery_exclusively($galleryid, $work)) {
+            \mod_vimigallery\event\maps_arranged::create([
+                'context' => self::context($galleryid),
+                'objectid' => $galleryid,
+                'other' => ['change' => $change, 'itemid' => $itemid],
+            ])->trigger();
+        }
+    }
+
+    /**
+     * The context of a gallery.
+     *
+     * @param int $galleryid The gallery instance id.
+     * @return \context_module
+     */
+    private static function context(int $galleryid): \context_module {
+        $cm = get_coursemodule_from_instance('vimigallery', $galleryid, 0, false, MUST_EXIST);
+        return \context_module::instance($cm->id);
     }
 
     /**
      * Persist the given item ordering as contiguous sort orders.
      *
      * @param \stdClass[] $items The items in the desired order.
-     * @return void
+     * @return bool Whether the order is another one now.
      */
-    protected static function write_order(array $items): void {
+    protected static function write_order(array $items): bool {
         global $DB;
+        $changed = false;
         foreach ($items as $order => $item) {
             if ((int) $item->sortorder !== $order) {
                 $DB->set_field('vimigallery_item', 'sortorder', $order, ['id' => $item->id]);
+                $changed = true;
             }
         }
+        return $changed;
     }
 }

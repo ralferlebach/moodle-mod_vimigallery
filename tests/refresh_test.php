@@ -461,13 +461,16 @@ final class refresh_test extends \advanced_testcase {
 
         $real = $DB;
         $DB = $this->failing_database($real);
+        $sink = $this->redirectEvents();
         try {
-            vimigallery_rebuild_items($gallery->id, \context_module::instance($gallery->cmid));
+            curation::refresh((int) $gallery->id);
             $this->fail('The refresh must not report success.');
         } catch (\dml_write_exception $e) {
             $this->assertFalse($real->is_transaction_started());
+            $this->assertSame([], $sink->get_events());
         } finally {
             $DB = $real;
+            $sink->close();
         }
         $this->assertEquals($before, $this->stored($gallery));
     }

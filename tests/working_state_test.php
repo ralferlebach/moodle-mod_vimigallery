@@ -540,4 +540,22 @@ final class working_state_test extends \advanced_testcase {
             course_delete_module($cmid);
         }
     }
+
+    /**
+     * An interim state that somebody has kept shows up nowhere, neither as a submission nor instead of the present map.
+     */
+    public function test_an_interim_state_is_not_shown(): void {
+        global $DB;
+        $this->prepare_groups();
+        $member = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        groups_add_member($this->groups['A'], $member);
+        $map = $DB->get_record('vimipad_workspace', ['groupid' => $this->groups['A']->id], '*', MUST_EXIST);
+        $states = new \mod_vimipad\local\service\savepoint_service();
+        $seen = $states::position($map, 'conceptmap');
+        $states->keep($map, 'conceptmap', (int) $member->id, $seen, 'request');
+        $this->add_node($map, 'Later');
+
+        $this->assertSame([], (new vimipad_source((int) $this->pad->cmid, vimipad_source::MODE_SUBMISSIONS))->get_items());
+        $this->assertSame(['Group A' => ['Later', 'Map of A']], $this->seen($member));
+    }
 }

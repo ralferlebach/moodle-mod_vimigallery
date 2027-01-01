@@ -226,5 +226,36 @@ function xmldb_vimigallery_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122701, 'vimigallery');
     }
 
+    if ($oldversion < 2027010101) {
+        // However many comments and maps there are, a page finds the ones it shows in one of these
+        // indexes, in the right order and without counting or sorting the others.
+        foreach (
+            [
+                'vimigallery_item' => ['galleryid-visible-sortorder-id' => ['galleryid', 'visible', 'sortorder', 'id']],
+                'vimigallery_comment' => [
+                    'itemid-timecreated-id' => ['itemid', 'timecreated', 'id'],
+                    'galleryid-userid-timecreated' => ['galleryid', 'userid', 'timecreated'],
+                ],
+            ] as $name => $indexes
+        ) {
+            foreach ($indexes as $indexname => $fields) {
+                // Second argument null is equivalent to XMLDB_INDEX_NOTUNIQUE here: xmldb_index::set_attributes
+                // sets unique = !empty($type), so null yields a non-unique index. We pass null because the Moodle
+                // PHPStan stub types the parameter as string|null and rejects the bool false (= XMLDB_INDEX_NOTUNIQUE).
+                $index = new xmldb_index($indexname, null, $fields);
+                if (!$dbman->index_exists(new xmldb_table($name), $index)) {
+                    $dbman->add_index(new xmldb_table($name), $index);
+                }
+            }
+        }
+        // The new one takes its place.
+        $table = new xmldb_table('vimigallery_comment');
+        $index = new xmldb_index('itemid-timecreated', null, ['itemid', 'timecreated']);
+        if ($dbman->index_exists($table, $index)) {
+            $dbman->drop_index($table, $index);
+        }
+        upgrade_mod_savepoint(true, 2027010101, 'vimigallery');
+    }
+
     return true;
 }

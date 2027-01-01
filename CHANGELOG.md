@@ -2,6 +2,176 @@
 
 
 
+## 1.2.0-dev, build 2027010102
+
+A state for development, not for real use. Only mod_vimigallery changes; the other three plugins stay at 2027010100.
+This build fixes the failing CI of build 2027010101 without changing any runtime behaviour.
+
+### Fixed
+- The upgrade step from 2027010101 no longer fails static analysis. The two `xmldb_index` objects for the new indexes are now
+  built with `null` as the type argument instead of the `XMLDB_INDEX_NOTUNIQUE` constant. Both mean exactly the same thing — a
+  non-unique index, because `xmldb_index::set_attributes()` reads the type as `!empty($type)` — but the Moodle PHPStan stub types
+  the argument as `string|null` and rejected the constant's boolean value `false`. The indexes created are unchanged. The fix is
+  in the shipped PHP, so it no longer depends on the PHPStan baseline, which `git archive` strips via `.gitattributes`.
+- The S5 Playwright story now matches the keyset comment pages it is meant to exercise (the "Show all comments" link without a
+  count, the "Last page" link, and no assertion on the old per-map error text). This alignment was missing from the build that
+  reached `development`.
+
+## 1.2.0-dev, build 2027010101
+
+A state for development, not for real use. Only mod_vimigallery changes; the other three plugins stay at 2027010100.
+
+### Fixed
+- Reading comments now has a bound in the database as well, not only in PHP: however many comments there are, a page reads
+  only the few it shows. The album asks each map for its latest in one round trip; the page with all comments walks them by
+  keyset (First/Previous/Next/Last), not by counting. No comment is deleted. (#26, dynamischer PEN-Test)
+- The gallery's list of maps is bounded in the database too: hidden and unreadable maps are left out before the limit counts,
+  and at most MAX_ITEMS are read. (#26)
+
+### Added
+- Indexes `itemid, timecreated, id` and `galleryid, userid, timecreated` on the comments, and `galleryid, visible, sortorder, id`
+  on the items, so a page finds what it shows without scanning the rest. Upgrade step 2027010101.
+
+## 1.2.0-dev, build 2027010100
+
+Needs mod_vimipad 2027010100. A state for development, not for real use.
+
+### Added
+- A page with all comments on a map, 50 at a time. The album leads to it where it does not show all of them. (#26)
+
+### Fixed
+- Comments from before the limits of build 2026123102 no longer make a page too large, and neither do those from a backup. None of them is
+  deleted. The album reads the latest 50 comments on each map and 500,000 characters altogether. (#26)
+
+## 1.2.0-dev, build 2026123102
+
+Needs mod_vimipad 2026123102. A state for development, not for real use.
+
+### Changed
+- One person can write up to 1000 comments with 200,000 characters altogether in a gallery. A page shows all comments on its maps, so before
+  one person could make it too large for everybody. (#26)
+- A database entry or a submission whose map is damaged has a place in the album and says so there. Before, it was missing without a word.
+  Quiz answers have worked this way already. (#26)
+
+### Fixed
+- Large maps in a database or a ViMi Pad activity no longer keep a page from coming up. The album read all of them although it shows one, and
+  about 25 large maps of one person were enough to break the course page for everybody. Now one map is read at a time, as for a quiz. (#26)
+- The comparison of large maps no longer runs into the time limit. Two maps with 200 concepts take a fraction of a second. (#26)
+- A copy that was restored from a backup is found again when the person asks what is stored about them, also if they are no longer in the
+  course or only the gallery was backed up. Copies that were restored before are not repaired. (#26)
+- Comments on hidden maps are not read for the page, and arranging a gallery does not read its maps. (#26)
+- A map number with too many digits is refused like any other wrong number, not with an error of the database. (#26)
+
+## 1.2.0-dev, build 2026123100
+
+No changes to the plugin itself. Needs mod_vimipad 2026123100. A state for development, not for real use.
+
+## 1.2.0-dev, build 2026123002
+
+Needs mod_vimipad 2026123002. A state for development, not for real use.
+
+### Changed
+- A map is drawn by its own diagram form, whatever has been noted down for it or for the activity. In the comparison,
+  two maps of different forms are each drawn by their own. (#31)
+- The canvas has no end, and two buttons show the whole map or bring back the regular size of 100 %. In the comparison
+  each side has its own. There are no buttons for changes any more, not even greyed-out ones. (#31)
+- Interim states of a map are not shown, only submissions or, where the gallery is set to it, the current state.
+
+### Build and tests
+- Browser stories show the 20 reference maps of mod_vimipad from every source, as they are now and as copies. (#31)
+
+## 1.2.0-dev, build 2026123000
+
+A state for development, not for real use.
+
+### Fixed
+- If a new order could not be stored, the page of the teacher kept showing it, although everybody else still got the old
+  one. Now the list goes back to the stored order, and the next attempt counts. Several moves in a row are sent one
+  after the other, so that an earlier one cannot arrive last. (ralferlebach/moodle-mod_vimipad#49)
+
+### Build and tests
+- The pipeline also builds `amd/src/failure.js` again and compares the result.
+
+## 1.2.0-dev, build 2026122907
+
+No changes to the plugin itself. A state for development, not for real use.
+
+### Build and tests
+- A browser story for a live gallery of quiz answers: an older map, a damaged one, and somebody who is taken out of
+  the group while the gallery is open. The browser workflow installs qtype_vimipad for it. (#26, #29)
+
+## 1.2.0-dev, build 2026122906
+
+Needs mod_vimipad 2026122800, like before. A state for development, not for real use.
+
+### Fixed
+- A map of a quiz that cannot be read says so in its place in the album and in the comparison. It was an
+  empty tile, or missing, depending on how it was opened. (#29)
+- If the connection is lost, commenting, turning to the next map and arranging say so. With Moodle 4.5 to
+  5.2 nothing happened. The message is where people are, not in a dialogue.
+- A live gallery of quiz answers could take a very long time if the database had not yet noticed how many
+  attempts there are, as after a restore or on a new site. It now asks two simple questions instead of
+  one complicated one.
+
+### Changed
+- The overview of a live gallery of a quiz reads one map, however the others are written. Unusual but
+  valid ones were all read in full. (#29)
+- What counts as a map is the same for quizzes, databases and ViMi Pad activities. Something whose elements are
+  no lists is none.
+
+### Documentation
+- The README says what the limit of 200 means for a live gallery and for a quiz with several questions. (#29)
+- The working papers are gone from docs/. A summary is in "How versions 0.1.0 to 1.0.0 came about" below. (#30)
+
+## 1.2.0-dev, build 2026122905
+
+No changes to the plugin itself. A state for development, not for real use.
+
+### Documentation
+- GOVERNANCE.md says who decides, who has which role and who has access. CODE_OF_CONDUCT.md says how
+  people treat each other here. (mod_vimipad #32)
+- Commits have to be signed off, see CONTRIBUTING.md. It also says how dependencies are chosen. (mod_vimipad #32)
+- docs/architecture.md describes the parts and interfaces, docs/security.md what is protected and how.
+  Working papers have moved out of the repository.
+- The README has a quick start and says how to verify a download.
+
+### Build and tests
+- A release is signed: a statement by Sigstore says from which commit and by which workflow the ZIP was
+  built. (mod_vimipad #32)
+
+## 1.1.1, build 2026122904
+
+A maintenance release after an external review. Works with mod_vimipad from build 2026122800.
+
+The security advisories that 1.1.0 announced are about version 1.0.0. There is none for 1.1.1. (#28)
+
+### Security
+- A gallery that is embedded in the course page shows its maps, names and comments only to
+  people who may open it. Somebody who was kept out by an access restriction could read them
+  there. Please update if you use this display mode. (#26)
+
+### Fixed
+- A comment can contain characters such as `<`. A "<3" was refused with a technical message.
+- If somebody else is changing the gallery for too long, the message says so.
+- The completion rule works in the default and in the bulk completion form of a course.
+
+### Added
+- Comments, changes of the arrangement, refreshes and the list of galleries are logged. The
+  logs do not contain texts of maps or comments.
+
+### Changed
+- A live gallery of quiz answers or model solutions takes the same number of database queries for
+  1 and for 200 attempts, and reads only the map that is shown first. Turning to a map loads this
+  one only, however many questions the quiz has. (#26)
+
+### Documentation
+- The README says who sees what in a live gallery and in one with stored copies.
+
+### Build and tests
+- A browser story for a gallery on the course page that is for one group only.
+- The buttons for arranging are tested while somebody else changes the gallery.
+- Updates of the test tools and the GitHub actions.
+
 ## 1.1.0, build 2026122800
 
 The first stable release after 1.0.0. The entries below, from "1.1.0-dev", say in detail what
@@ -236,6 +406,21 @@ Needs mod_vimipad 2026122502.
   pix/monologo.svg - the name Moodle has used for activity icons since 4.0 -
   shows stacked image cards with the ViMi network motif, drawn in the same
   stroke and grid as mod_vimipad's icon.
+
+## How versions 0.1.0 to 1.0.0 came about
+
+A summary of the plans and reports from the development. The entries below have the details of each
+version. The papers themselves are in the history of the repository. (#30)
+
+| Versions | What was the matter |
+|---|---|
+| 0.1 | Uploaded maps in an activity of its own or on the course page |
+| 0.2 | An album to leaf through with buttons, keys and swipes, map and list, maps from a database, a quiz and a ViMi Pad activity, live or as a stored copy, arranging and hiding |
+| 0.3 | Comments and completion by commenting, comparison of two maps side by side with a similarity score |
+| 1.0 (September and October 2026) | Joint release of all four plugins with Moodle 5.3 |
+
+Decisions from that time that still hold: every source applies the rules of its own activity, the gallery
+never lets anybody change or export a map, and only the map on show and its neighbours are loaded.
 
 ## 1.0.0 (2026-10-05)
 

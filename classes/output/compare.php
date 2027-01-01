@@ -51,6 +51,9 @@ class compare implements renderable {
     /** @var bool Whether the selectors do not offer all maps. */
     protected bool $limited;
 
+    /** @var string[] Why chosen maps cannot be shown. */
+    protected array $problems = [];
+
     /**
      * Build the comparison from the chosen item ids.
      *
@@ -64,8 +67,8 @@ class compare implements renderable {
         $this->instance = $gallery->instance;
         $this->items = $gallery->get_outline();
         $this->limited = $gallery->is_limited();
-        $left = $leftid === '' ? null : $gallery->get_item($leftid);
-        $right = $rightid === '' ? null : $gallery->get_item($rightid);
+        $left = $this->read($gallery, $leftid);
+        $right = $this->read($gallery, $rightid);
         $this->references = array_column(
             $gallery->get_references(array_filter([...$this->items, $left, $right])),
             null,
@@ -76,6 +79,31 @@ class compare implements renderable {
         }
         $this->left = $left ?? $this->references[$leftid] ?? null;
         $this->right = $right ?? $this->references[$rightid] ?? null;
+    }
+
+    /**
+     * A chosen map.
+     *
+     * @param gallery $gallery The gallery.
+     * @param string $itemid Its id, or '' if none is chosen.
+     * @return \stdClass|null The item, or null if there is none or it cannot be read.
+     */
+    private function read(gallery $gallery, string $itemid): ?\stdClass {
+        try {
+            return $itemid === '' ? null : $gallery->get_item($itemid);
+        } catch (\moodle_exception $damaged) {
+            $this->problems[$itemid] = $damaged->getMessage();
+            return null;
+        }
+    }
+
+    /**
+     * Why chosen maps cannot be shown.
+     *
+     * @return string[] The reasons as text, by the id of the map.
+     */
+    public function get_problems(): array {
+        return $this->problems;
     }
 
     /**
@@ -161,8 +189,8 @@ class compare implements renderable {
      * when either side is missing or the maps cannot be scored (for example when
      * the reference scorer is unavailable or a map is not snapshot-shaped).
      *
-     * A score only looks for what its reference contains. Neither map is the model
-     * for the other here, so both directions are asked and the lower one counts.
+     * Neither map is the model for the other here, so it makes no difference which one
+     * is on which side.
      *
      * @return float|null The similarity fraction, or null.
      */
@@ -170,17 +198,6 @@ class compare implements renderable {
         if ($this->left === null || $this->right === null) {
             return null;
         }
-        if (!class_exists('\\mod_vimipad\\api\\score')) {
-            return null;
-        }
-        $score = fn(\stdClass $response, \stdClass $reference): ?float => \mod_vimipad\api\score::fraction(
-            (string) $response->mapjson,
-            (string) $reference->mapjson,
-            'reference',
-            \mod_vimipad\api\score::MATCH_TOKEN
-        );
-        $there = $score($this->right, $this->left);
-        $back = $score($this->left, $this->right);
-        return $there === null || $back === null ? null : min($there, $back);
+        return \mod_vimipad\api\score::similarity((string) $this->left->mapjson, (string) $this->right->mapjson);
     }
 }

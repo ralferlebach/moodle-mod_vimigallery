@@ -34,10 +34,25 @@ export interface GalleryEnv {
     /** The workspaces of the two groups; the student belongs to group A. */
     workspaceA: string;
     workspaceB: string;
+    /** The course, group B, and the gallery on the course page that is for group B only, with its maps. */
+    course: string;
+    groupB: string;
+    planCmid: string;
+    /** The map with more comments than a page shows. */
+    talkItem: string;
+    planItems: string[];
+    /** The live gallery of answers in a quiz, or '' without the question type; its maps; group A, and its tutor. */
+    answersCmid: string;
+    answers: string[];
+    groupA: string;
+    tutor: TestUser;
     teacher: TestUser;
     student: TestUser;
     /** Path to the display-check gallery, or '' when not seeded. */
     displayPath: string;
+    /** The folder of the reference maps, and the galleries that show them, by what they show. */
+    referenceDir: string;
+    references: Record<string, number>;
 }
 
 /**
@@ -63,12 +78,23 @@ export function readEnv(): GalleryEnv {
         // The gallery holding one map in snapshot shape; optional so an older
         // seed still runs the other stories.
         displayPath: process.env.VIMIGALLERY_DISPLAY_PATH ?? '',
+        referenceDir: need('VIMIPAD_REFERENCE_DIR'),
+        references: JSON.parse(need('VIMIGALLERY_REFERENCES')),
         cmid: need('VIMIGALLERY_CMID'),
         workingCmid: need('VIMIGALLERY_WORKING_CMID'),
         storedCmid: need('VIMIGALLERY_STORED_CMID'),
         padCmid: need('VIMIGALLERY_PAD_CMID'),
         workspaceA: need('VIMIGALLERY_WORKSPACE_A'),
         workspaceB: need('VIMIGALLERY_WORKSPACE_B'),
+        course: need('VIMIGALLERY_COURSE'),
+        groupB: need('VIMIGALLERY_GROUP_B'),
+        planCmid: need('VIMIGALLERY_PLAN_CMID'),
+        talkItem: need('VIMIGALLERY_TALK_ITEM'),
+        planItems: need('VIMIGALLERY_PLAN_ITEMS').split(','),
+        answersCmid: process.env.VIMIGALLERY_ANSWERS_CMID ?? '',
+        answers: (process.env.VIMIGALLERY_ANSWERS ?? '').split(','),
+        groupA: need('VIMIGALLERY_GROUP_A'),
+        tutor: {username: need('VIMIGALLERY_TUTOR'), password: need('VIMIGALLERY_TUTOR_PASS'), fullname: 'Uma Tutor'},
         teacher: {
             username: need('VIMIGALLERY_TEACHER'),
             password: need('VIMIGALLERY_TEACHER_PASS'),
@@ -140,4 +166,13 @@ export async function callService<T>(
         const [answer] = await response.json();
         return answer.error ? {errorcode: answer.exception.errorcode} : {data: answer.data};
     }, [methodname, args] as [string, Record<string, unknown>]);
+}
+
+/** A reference map of ViMi Pad, and how to compare a drawing with it. See its tests/fixtures/representation/browser.js. */
+export interface ReferenceMap {id: string; profile: string; stored: {nodes: object[]}}
+export interface Reference {
+    maps: ReferenceMap[];
+    deviationsOf: (
+        svg: import('@playwright/test').Locator, map: ReferenceMap, suite: string, path: string, byorder?: boolean
+    ) => Promise<string[]>;
 }

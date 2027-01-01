@@ -17,7 +17,8 @@
  * Drag-and-drop reordering for the gallery arrange page.
  *
  * The list stays fully usable without JavaScript through the up/down links; this
- * module adds drag-and-drop on top and persists the new order via a web service.
+ * module adds drag-and-drop on top and persists the new order via a web service. If
+ * that fails, the list goes back to the order that is stored.
  *
  * @module     mod_vimigallery/arrange
  * @copyright  2026 Ralf Erlebach
@@ -27,7 +28,7 @@
 import SortableList from 'core/sortable_list';
 import jQuery from 'jquery';
 import Ajax from 'core/ajax';
-import Notification from 'core/notification';
+import {clear as clearFailure, show as showFailure} from 'mod_vimigallery/failure';
 
 /**
  * The longest wait for an answer, in milliseconds. After that it counts as a failure.
@@ -53,17 +54,50 @@ export const init = (cmid) => {
         moveHandlerSelector: '.vimigallery-drag-handle',
     });
 
-    jQuery(selector).children().on('sortablelist-drop', () => {
-        // Defer so the DOM reflects the final position before we read the order.
-        window.setTimeout(() => {
-            const itemids = [];
-            list.querySelectorAll('[data-itemid]').forEach((el) => {
-                itemids.push(parseInt(el.getAttribute('data-itemid'), 10));
-            });
-            Ajax.call([{
-                methodname: 'mod_vimigallery_reorder',
-                args: {cmid: cmid, itemids: itemids},
-            }], true, true, false, REQUEST_TIMEOUT)[0].fail(Notification.exception);
-        }, 0);
-    });
+    const items = () => Array.from(list.querySelectorAll('[data-itemid]'));
+    // The order the server is known to have. The page never keeps showing another one that is not stored.
+    let confirmed = items();
+    let saving = false;
+    let again = false;
+
+    const restore = () => {
+        // Moving an element takes the focus from it.
+        const focused = document.activeElement;
+        confirmed.forEach((item) => list.appendChild(item));
+        if (list.contains(focused)) {
+            focused.focus();
+        }
+    };
+
+    const save = () => {
+        // One request after the other. Otherwise an earlier order could arrive last.
+        if (saving) {
+            again = true;
+            return;
+        }
+        saving = true;
+        const order = items();
+        const finish = (failure) => {
+            saving = false;
+            if (again) {
+                // What came in the meantime has every item in its place, so it settles this one as well.
+                again = false;
+                save();
+            } else if (failure) {
+                restore();
+                showFailure(list.parentElement, failure.reason);
+            }
+        };
+        clearFailure(list.parentElement);
+        Ajax.call([{
+            methodname: 'mod_vimigallery_reorder',
+            args: {cmid: cmid, itemids: order.map((item) => parseInt(item.getAttribute('data-itemid'), 10))},
+        }], true, true, false, REQUEST_TIMEOUT)[0].then(() => {
+            confirmed = order;
+            return finish();
+        }).catch((reason) => finish({reason}));
+    };
+
+    // Defer so the DOM reflects the final position before we read the order.
+    jQuery(selector).children().on('sortablelist-drop', () => window.setTimeout(save, 0));
 };

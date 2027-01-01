@@ -40,7 +40,7 @@ async function violations(page: Page, region = '[role="main"]'): Promise<string[
 }
 
 test.describe('mod_vimigallery - accessibility', () => {
-    const at = (script: string) => `${env.baseURL}/mod/vimigallery/${script}.php?id=${env.cmid}&lang=en`;
+    const at = (script: string) => `${env.baseURL}/mod/vimigallery/${script}.php?id=${env.cmid}&item=${env.talkItem}&lang=en`;
 
     // The check must be able to fail, or the other results are worth nothing.
     test('X0 - control: a nameless button is reported', async ({page}) => {
@@ -50,9 +50,9 @@ test.describe('mod_vimigallery - accessibility', () => {
         expect((await violations(page)).join()).toContain('button-name');
     });
 
-    test('X1 - album, comparison and arranging', async ({page}) => {
+    test('X1 - album, comparison, arranging and all comments', async ({page}) => {
         await login(page, env.baseURL, env.teacher);
-        for (const script of ['view', 'compare', 'arrange']) {
+        for (const script of ['view', 'compare', 'arrange', 'comments']) {
             await page.goto(at(script));
             await scriptsReady(page);
             if (script === 'view') {
@@ -87,10 +87,10 @@ test.describe('mod_vimigallery - accessibility', () => {
     });
 
     // 1280 x 1024 at 400 % leaves 320 x 256 CSS pixels, less than a small phone has.
-    test('X4 - album, comparison and arranging at 400 % zoom and on small screens', async ({page}) => {
+    test('X4 - album, comparison, arranging and all comments at 400 % zoom and on small screens', async ({page}) => {
         await page.setViewportSize({width: 320, height: 256});
         await login(page, env.baseURL, env.teacher);
-        for (const script of ['view', 'compare', 'arrange']) {
+        for (const script of ['view', 'compare', 'arrange', 'comments']) {
             await page.goto(at(script));
             await scriptsReady(page);
             if (script === 'view') {

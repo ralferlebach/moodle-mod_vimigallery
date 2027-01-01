@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = '添加评论';
+$string['allcomments'] = '显示所有 {$a} 条评论';
 $string['allowcomments'] = '允许对图进行评论';
 $string['allowcomments_help'] = '启用后，具有评论权限的学员可以对画廊中的每张图进行评论。';
 $string['arrange'] = '排列图';
@@ -55,6 +56,7 @@ $string['displaymode_page'] = '在单独页面上（链接和说明）';
 $string['emptycomment'] = '评论为空。';
 $string['enablecompare'] = '启用并排比较';
 $string['enablecompare_help'] = '启用后，“比较”视图可让用户将两张图并排放置，查看它们有多相似。';
+$string['error:commentlimit'] = '您的评论未被保存。您在此画廊中发表的评论数量已达到单人上限。';
 $string['error:nomapfiles'] = '这些文件过大或不包含 ViMi Pad 图，因此无法显示：{$a}';
 $string['error:viewneedspage'] = '课程页面上的图库不会被单独打开。请选择其他完成条件，或在单独的页面上显示该图库。';
 $string['error:workingonlyvimipad'] = '当前状态下的图仅可通过ViMi Pad活动显示。若要进行测验，请选择参考答案或学习者的提交作品。';

@@ -68,10 +68,11 @@ final class comment_test extends \advanced_testcase {
 
         comment_service::post($cm, $itemid, (int) $user->id, '  Hello map  ');
 
-        $comments = comment_service::get_for_item($itemid);
+        $comments = comment_service::get_page($itemid)->comments;
         $this->assertCount(1, $comments);
         $this->assertSame('Hello map', $comments[0]->content);
-        $this->assertSame(1, comment_service::count_for_user($cm->instance, (int) $user->id));
+        $this->assertTrue(comment_service::has_written((int) $cm->instance, (int) $user->id, 1));
+        $this->assertFalse(comment_service::has_written((int) $cm->instance, (int) $user->id, 2));
     }
 
     /**
@@ -172,14 +173,14 @@ final class comment_test extends \advanced_testcase {
         comment_service::post($cm, $seconditem, (int) $two->id, 'second');
 
         $before = $DB->perf_get_reads();
-        $grouped = comment_service::get_for_gallery((int) $cm->instance);
+        $grouped = comment_service::get_for_items([$itemid, $seconditem]);
         $reads = $DB->perf_get_reads() - $before;
 
-        $this->assertCount(1, $grouped[$itemid]);
-        $this->assertCount(1, $grouped[$seconditem]);
-        $this->assertSame('first', $grouped[$itemid][0]->content);
-        // Two queries: the comments, then their authors. Per-item loading would
-        // grow with the number of maps.
-        $this->assertLessThanOrEqual(2, $reads);
+        $this->assertSame(['first'], array_column($grouped[$itemid]->comments, 'content'));
+        $this->assertSame(['second'], array_column($grouped[$seconditem]->comments, 'content'));
+        $this->assertFalse($grouped[$itemid]->more);
+        // Four queries: how many there are, which ones are shown, these, and their authors.
+        // Per-item loading would grow with the number of maps.
+        $this->assertLessThanOrEqual(4, $reads);
     }
 }

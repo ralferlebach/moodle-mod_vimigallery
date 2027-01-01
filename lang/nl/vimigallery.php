@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Opmerking toevoegen';
+$string['allcomments'] = 'Alle {$a} opmerkingen weergeven';
 $string['allowcomments'] = 'Opmerkingen op kaarten toestaan';
 $string['allowcomments_help'] = 'Indien ingeschakeld kunnen deelnemers met de opmerkingsrechten op elke kaart in de galerij reageren.';
 $string['arrange'] = 'Kaarten ordenen';
@@ -55,6 +56,7 @@ $string['displaymode_page'] = 'Op een aparte pagina (link en beschrijving)';
 $string['emptycomment'] = 'De opmerking is leeg.';
 $string['enablecompare'] = 'Vergelijking naast elkaar inschakelen';
 $string['enablecompare_help'] = 'Indien ingeschakeld kunnen gebruikers via een weergave "Vergelijken" twee kaarten naast elkaar plaatsen en zien hoe gelijkend ze zijn.';
+$string['error:commentlimit'] = 'Uw opmerking is niet opgeslagen. U hebt in deze galerij al het maximale aantal opmerkingen geplaatst dat per persoon is toegestaan.';
 $string['error:nomapfiles'] = 'Deze bestanden kunnen niet worden weergegeven omdat ze te groot zijn of geen ViMi Pad-kaart bevatten: {$a}';
 $string['error:viewneedspage'] = 'Een galerij op de cursuspagina wordt nooit geopend. Kies een andere voltooiingsvoorwaarde, of toon de galerij op een aparte pagina.';
 $string['error:workingonlyvimipad'] = 'Kaarten in hun huidige staat kunnen alleen worden weergegeven vanuit een ViMi Pad-activiteit. Kies voor een toets uit modeloplossingen of inzendingen van cursisten.';

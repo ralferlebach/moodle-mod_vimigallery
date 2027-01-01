@@ -38,7 +38,7 @@ class post_comment extends external_api {
         return new external_function_parameters([
             'cmid' => new external_value(PARAM_INT, 'The gallery course module id'),
             'itemid' => new external_value(PARAM_INT, 'The map item id'),
-            'content' => new external_value(PARAM_TEXT, 'The comment text'),
+            'content' => new external_value(PARAM_RAW, 'The comment text, plain'),
         ]);
     }
 
@@ -97,7 +97,7 @@ class post_comment extends external_api {
         return new external_single_structure([
             'id' => new external_value(PARAM_INT, 'The new comment id'),
             'authorname' => new external_value(PARAM_TEXT, 'The author display name'),
-            'content' => new external_value(PARAM_TEXT, 'The comment text'),
+            'content' => new external_value(PARAM_RAW, 'The comment text, plain'),
             'timecreated' => new external_value(PARAM_INT, 'The creation time'),
         ]);
     }

@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use html_writer;
+use mod_vimigallery\local\comment_service;
 use moodle_url;
 use plugin_renderer_base;
 
@@ -49,9 +50,9 @@ class renderer extends plugin_renderer_base {
 
         $this->preload_editor_strings();
 
-        // All comments for the page in two queries, rather than two per slide.
+        // The comments for the page in a few queries, rather than some per slide.
         $allcomments = $gallery->allow_comments()
-            ? \mod_vimigallery\local\comment_service::get_for_gallery((int) $gallery->instance->id)
+            ? comment_service::get_for_items(array_filter(array_column($items, 'id'), 'is_numeric'))
             : [];
 
         $rootid = 'vimigallery_' . $gallery->instance->id;
@@ -61,9 +62,7 @@ class renderer extends plugin_renderer_base {
         $slides = [];
         $index = 0;
         foreach ($items as $item) {
-            if (!isset($formconfigs[$item->profile])) {
-                $formconfigs[$item->profile] = \mod_vimipad\profile\profiles::form_config($item->profile);
-            }
+            $formconfigs += \mod_vimipad\profile\profiles::form_configs($item->profile, (string) $item->mapjson);
             $slides[] = $this->render_slide($gallery, $item, $index, $rootid, $allcomments);
             $index++;
         }
@@ -78,6 +77,7 @@ class renderer extends plugin_renderer_base {
 
         $controls = $multiple ? $this->render_controls(count($items)) : '';
 
+        $this->page->requires->string_for_js('servererror', 'moodle');
         $this->page->requires->js_call_amd('mod_vimigallery/viewer', 'init', [
             $rootid,
             (bool) $gallery->show_tabs(),
@@ -127,7 +127,8 @@ class renderer extends plugin_renderer_base {
     protected function render_slide(gallery $gallery, $item, int $index, string $rootid, array $allcomments): string {
         $baseid = $rootid . '_i' . $item->id;
         $inputid = $baseid . '_value';
-        $inline = ($index === 0);
+        // The first one as well if it could not be read. Fetching it brings the reason.
+        $inline = $index === 0 && (string) $item->mapjson !== '';
 
         $hidden = html_writer::empty_tag('input', [
             'type' => 'hidden',
@@ -173,7 +174,7 @@ class renderer extends plugin_renderer_base {
         // Comments belong to materialised items (numeric ids); live sources have
         // synthetic ids and are not commentable.
         if ($gallery->allow_comments() && is_numeric($item->id)) {
-            $slidebody .= $this->render_comments($gallery, (int) $item->id, $allcomments[(int) $item->id] ?? []);
+            $slidebody .= $this->render_comments($gallery, (int) $item->id, $allcomments[(int) $item->id] ?? null);
         }
 
         // Only the first slide is visible initially; the rest are mounted lazily.
@@ -224,22 +225,19 @@ class renderer extends plugin_renderer_base {
      *
      * @param gallery $gallery The gallery renderable.
      * @param int $itemid The materialised item id.
-     * @param array $comments The already-loaded comments for this item.
+     * @param \stdClass|null $loaded The comments that were read for this map and how many there are, or null for none.
      * @return string The comments HTML.
      */
-    protected function render_comments(gallery $gallery, int $itemid, array $comments): string {
-
-        $list = '';
-        foreach ($comments as $comment) {
-            $meta = html_writer::tag(
-                'span',
-                s($comment->authorname) . ' · ' . userdate($comment->timecreated),
-                ['class' => 'vimigallery-comment-meta text-muted small']
-            );
-            $body = html_writer::tag('div', nl2br(s($comment->content)), ['class' => 'vimigallery-comment-body']);
-            $list .= html_writer::tag('li', $meta . $body, ['class' => 'vimigallery-comment']);
+    protected function render_comments(gallery $gallery, int $itemid, ?\stdClass $loaded): string {
+        $comments = $loaded->comments ?? [];
+        $more = '';
+        if ($loaded !== null && $loaded->more) {
+            $more = html_writer::div(html_writer::link(
+                new \moodle_url('/mod/vimigallery/comments.php', ['id' => $gallery->cmid(), 'item' => $itemid]),
+                get_string('allcomments', 'mod_vimigallery')
+            ), 'vimigallery-comments-more mb-2');
         }
-        $listhtml = html_writer::tag('ul', $list, [
+        $listhtml = html_writer::tag('ul', $this->comment_items($comments), [
             'class' => 'vimigallery-comments list-unstyled',
             'data-comments-for' => $itemid,
             'aria-live' => 'polite',
@@ -263,9 +261,61 @@ class renderer extends plugin_renderer_base {
 
         return html_writer::div(
             html_writer::tag('h5', get_string('comments', 'mod_vimigallery'), ['class' => 'mt-3 h6'])
-            . $listhtml . $form,
+            . $more . $listhtml . $form,
             'vimigallery-comment-section'
         );
+    }
+
+    /**
+     * Render comments as the items of a list.
+     *
+     * @param \stdClass[] $comments The comments.
+     * @return string The items.
+     */
+    private function comment_items(array $comments): string {
+        $list = '';
+        foreach ($comments as $comment) {
+            $meta = html_writer::tag(
+                'span',
+                s($comment->authorname) . ' · ' . userdate($comment->timecreated),
+                ['class' => 'vimigallery-comment-meta text-muted small']
+            );
+            $body = html_writer::tag('div', nl2br(s($comment->content)), ['class' => 'vimigallery-comment-body']);
+            $list .= html_writer::tag('li', $meta . $body, ['class' => 'vimigallery-comment']);
+        }
+        return $list;
+    }
+
+    /**
+     * Render all comments on one map, a page at a time.
+     *
+     * @param \stdClass $item The map, as the gallery shows it to this viewer.
+     * @param int $after Begin after this comment, or 0.
+     * @param int $before End before this comment, or 0.
+     * @param \moodle_url $url The address of the first page.
+     * @return string HTML.
+     */
+    public function comment_page(\stdClass $item, int $after, int $before, \moodle_url $url): string {
+        $page = comment_service::get_page((int) $item->id, $after, $before);
+        $links = [];
+        if ($page->older) {
+            $links['firstpage'] = [];
+            $links['previous'] = ['before' => $page->comments[0]->id ?? comment_service::END];
+        }
+        if ($page->newer) {
+            $links['next'] = ['after' => end($page->comments)->id ?? 0];
+            $links['lastpage'] = ['before' => comment_service::END];
+        }
+        $bar = '';
+        foreach ($links as $text => $params) {
+            $bar .= html_writer::link(new \moodle_url($url, $params), get_string($text), ['class' => 'btn btn-link btn-sm']);
+        }
+        $bar = $bar === '' ? '' : html_writer::tag('nav', $bar, ['aria-label' => get_string('page'), 'class' => 'mb-2']);
+        $about = implode(' · ', array_filter([(string) $item->authorname, gallery::question_label($item)]));
+        return ($about === '' ? '' : html_writer::tag('p', s($about), ['class' => 'text-muted']))
+            . $bar
+            . html_writer::tag('ul', $this->comment_items($page->comments), ['class' => 'vimigallery-comments list-unstyled'])
+            . $bar;
     }
 
     /**
@@ -301,6 +351,13 @@ class renderer extends plugin_renderer_base {
         $selectors = $this->render_limit($compare->is_limited())
             . $this->render_compare_selectors($compare, $options, $leftid, $rightid)
             . $this->render_solution_links($compare, $options);
+        foreach ($compare->get_problems() as $id => $problem) {
+            $selectors .= html_writer::div(
+                ($options[$id] ?? get_string('map', 'mod_vimigallery')) . ': ' . s($problem),
+                'alert alert-danger',
+                ['role' => 'alert']
+            );
+        }
 
         // Nothing selected yet: just the selectors.
         if ($compare->get_left() === null || $compare->get_right() === null) {
@@ -395,9 +452,7 @@ class renderer extends plugin_renderer_base {
         $formconfigs = [];
         $panes = '';
         foreach (['left' => $compare->get_left(), 'right' => $compare->get_right()] as $side => $item) {
-            if (!isset($formconfigs[$item->profile])) {
-                $formconfigs[$item->profile] = \mod_vimipad\profile\profiles::form_config($item->profile);
-            }
+            $formconfigs += \mod_vimipad\profile\profiles::form_configs($item->profile, (string) $item->mapjson);
             $inputid = $rootid . '_' . $side . '_value';
             $containerid = $rootid . '_' . $side . '_editor';
             $header = html_writer::tag(

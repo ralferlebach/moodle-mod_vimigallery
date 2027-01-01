@@ -1,3 +1,4 @@
+<?php
 // This file is part of Moodle - http://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -13,12 +14,14 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+namespace mod_vimigallery\event;
+
 /**
- * Stand-in for core/notification.
+ * The list of all galleries of a course was viewed.
  *
- * @module     mod_vimigallery/tests/mocks/notification
+ * @package    mod_vimigallery
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
-export default {exception: jest.fn()};
+class course_module_instance_list_viewed extends \core\event\course_module_instance_list_viewed {
+}

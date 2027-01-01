@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Adicionar comentário';
+$string['allcomments'] = 'Mostrar todos os {$a} comentários';
 $string['allowcomments'] = 'Permitir comentários nos mapas';
 $string['allowcomments_help'] = 'Quando ativado, os estudantes com a permissão de comentar podem comentar cada mapa da galeria.';
 $string['arrange'] = 'Organizar mapas';
@@ -55,6 +56,7 @@ $string['displaymode_page'] = 'Numa página separada (ligação e descrição)';
 $string['emptycomment'] = 'O comentário está vazio.';
 $string['enablecompare'] = 'Ativar a comparação lado a lado';
 $string['enablecompare_help'] = 'Quando ativado, uma vista «Comparar» permite aos utilizadores colocar dois mapas lado a lado e ver o quão semelhantes são.';
+$string['error:commentlimit'] = 'O seu comentário não foi guardado. Nesta galeria, já escreveu o número máximo de comentários permitido por pessoa.';
 $string['error:nomapfiles'] = 'Estes ficheiros não podem ser apresentados porque são demasiado grandes ou não contêm um mapa do ViMi Pad: {$a}';
 $string['error:viewneedspage'] = 'Uma galeria na página do curso nunca é aberta. Escolha outra condição de conclusão ou apresente a galeria numa página separada.';
 $string['error:workingonlyvimipad'] = 'Os mapas no seu estado atual só podem ser apresentados a partir de uma atividade do ViMi Pad. Para um questionário, selecione as soluções modelo ou as submissões dos formandos.';

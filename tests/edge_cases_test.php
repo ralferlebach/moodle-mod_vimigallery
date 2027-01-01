@@ -36,6 +36,7 @@ require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
  * @covers     \mod_vimigallery\source\vimipad_source
  * @covers     \mod_vimigallery\source\qtype_source
  * @covers     \mod_vimigallery\source\datafield_source
+ * @covers     \mod_vimigallery\source\map_table
  * @covers     \mod_vimigallery\output\gallery
  * @covers     \mod_vimigallery\output\compare
  * @covers     \mod_vimigallery\local\curation
@@ -95,13 +96,17 @@ final class edge_cases_test extends \advanced_testcase {
     }
 
     /**
-     * Entries that are no map are passed over, and groups, the right to view and a hidden
-     * activity decide what is left.
+     * Entries that are no map are passed over, one that only looks like a map is marked, and groups,
+     * the right to view and a hidden activity decide what is left.
      */
     public function test_database_source(): void {
         [$cmid, $fieldid] = $this->database();
         $source = new datafield_source($cmid, $fieldid);
-        $profiles = fn(\stdClass $user): array => array_column($source->get_items((int) $user->id), 'profile');
+        $profiles = fn(\stdClass $user): array => array_column(
+            array_filter($source->get_items((int) $user->id), static fn(\stdClass $item): bool => !$item->damaged),
+            'profile'
+        );
+        $this->assertSame([false, false, true], array_column($source->get_items(), 'damaged'));
         $loner = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->assertSame(['conceptmap', 'mindmap'], $profiles(get_admin()));
         // Without a group only the entries that belong to none.
@@ -131,12 +136,13 @@ final class edge_cases_test extends \advanced_testcase {
         $page = new output\gallery(get_fast_modinfo($this->course)->get_cm($gallery->cmid));
         $this->assertTrue($page->enable_compare());
         $outline = $page->get_outline();
-        $this->assertCount(2, $outline);
+        // The third one only looks like a map, which shows when it is opened.
+        $this->assertCount(3, $outline);
         $this->assertSame('mindmap', $page->get_item((string) $outline[1]->id)->profile);
         $this->assertNull($page->get_item('df0'));
 
         $this->setUser($loner);
-        $this->assertCount(1, $page->get_outline());
+        $this->assertSame([$outline[0]->id, $outline[2]->id], array_column($page->get_outline(), 'id'));
         $this->assertNull($page->get_item((string) $outline[1]->id));
         $this->assertNotNull($page->get_item((string) $outline[0]->id));
     }
@@ -161,7 +167,8 @@ final class edge_cases_test extends \advanced_testcase {
         \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
         foreach (self::JUNK as $junk) {
             $DB->set_field('qtype_vimipad_options', 'referencemap', $junk, ['questionid' => $question->id]);
-            $this->assertSame([], $items('reference'), $junk);
+            // An object could be a damaged map. It is listed, so that whoever opens it is told, but has no content.
+            $this->assertSame($junk === '{"title":"x"}' ? [true] : [], array_column($items('reference'), 'damaged'), $junk);
         }
 
         // Attempts: one never answered, one with a map without a profile, one with junk
@@ -251,7 +258,8 @@ final class edge_cases_test extends \advanced_testcase {
         $this->assertSame('A', $source->get_item('vp' . $snapshots['A'], (int) $member->id)->authorname);
         $this->assertNull($source->get_item('vp' . $snapshots['B'], (int) $member->id));
         $DB->set_field('vimipad_snapshot', 'snapshotjson', '7', ['id' => $snapshots['A']]);
-        $this->assertSame(['B'], $seen(get_admin()));
+        $this->assertSame(['A', 'B'], $seen(get_admin()));
+        $this->assertSame([true, false], array_column($source->get_items(), 'damaged'));
     }
 
     /**

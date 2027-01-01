@@ -25,6 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Kommentar hinzufügen';
+$string['allcomments'] = 'Alle {$a} Kommentare anzeigen';
 $string['allowcomments'] = 'Kommentare zu Maps erlauben';
 $string['allowcomments_help'] = 'Wenn aktiviert, können Lernende mit der Kommentar-Berechtigung jede Map der Galerie kommentieren.';
 $string['arrange'] = 'Maps anordnen';
@@ -52,6 +53,7 @@ $string['displaymode_page'] = 'Auf eigener Seite (Link und Beschreibung)';
 $string['emptycomment'] = 'Der Kommentar ist leer.';
 $string['enablecompare'] = 'Vergleich nebeneinander aktivieren';
 $string['enablecompare_help'] = 'Wenn aktiviert, können über eine Vergleichsansicht zwei Maps nebeneinander gelegt und ihre Ähnlichkeit angezeigt werden.';
+$string['error:commentlimit'] = 'Ihr Kommentar wurde nicht gespeichert. In dieser Galerie haben Sie bereits so viele Kommentare geschrieben, wie für eine Person vorgesehen sind.';
 $string['error:nomapfiles'] = 'Diese Dateien können nicht angezeigt werden, weil sie zu groß sind oder keine ViMi-Pad-Map enthalten: {$a}';
 $string['error:viewneedspage'] = 'Eine Galerie auf der Kursseite wird nie geöffnet. Wählen Sie eine andere Abschlussbedingung oder zeigen Sie die Galerie auf einer eigenen Seite.';
 $string['error:workingonlyvimipad'] = 'Karten in ihrem aktuellen Stand können nur aus einer ViMi-Pad-Aktivität heraus angezeigt werden. Wählen Sie für einen Test Musterlösungen oder die Abgaben der Lernenden aus.';

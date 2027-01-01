@@ -58,8 +58,6 @@ class arrange_page {
      * @param int $itemid The map to do it to, or 0 for the whole gallery.
      */
     public function handle_request(string $action, int $itemid): void {
-        global $CFG;
-
         require_sesskey();
         switch ($action) {
             case 'up':
@@ -75,8 +73,7 @@ class arrange_page {
                 curation::set_visible($this->gallery->id, $itemid, true);
                 break;
             case 'refresh':
-                require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
-                $kept = vimigallery_rebuild_items($this->gallery->id, \context_module::instance($this->cm->id));
+                $kept = curation::refresh((int) $this->gallery->id);
                 if ($kept > 0) {
                     redirect($this->url, get_string('refreshkept', 'mod_vimigallery', $kept));
                 }
@@ -131,7 +128,13 @@ class arrange_page {
         }
 
         $page = new gallery($this->cm);
-        $items = array_values($DB->get_records('vimigallery_item', ['galleryid' => $this->gallery->id], 'sortorder ASC, id ASC'));
+        // Without the maps themselves, which can be large.
+        $items = array_values($DB->get_records(
+            'vimigallery_item',
+            ['galleryid' => $this->gallery->id],
+            'sortorder ASC, id ASC',
+            'id, visible, profile, authorname, sourcekey, questionslot, questionversion'
+        ));
 
         if (empty($items)) {
             echo html_writer::div(get_string('nomaps', 'mod_vimigallery'), 'text-muted');
@@ -139,6 +142,7 @@ class arrange_page {
             return;
         }
 
+        $PAGE->requires->string_for_js('servererror', 'moodle');
         $PAGE->requires->js_call_amd('mod_vimigallery/arrange', 'init', [$this->cm->id]);
 
         echo html_writer::tag('p', get_string('arrange_help', 'mod_vimigallery'), ['class' => 'text-muted small']);

@@ -25,6 +25,7 @@ use mod_vimigallery\source\datafield_source;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\source\datafield_source
+ * @covers     \mod_vimigallery\source\map_table
  */
 final class source_test extends \advanced_testcase {
     /** @var string A minimal valid map value. */
@@ -416,6 +417,9 @@ final class source_test extends \advanced_testcase {
         $source = new \mod_vimigallery\source\vimipad_source($cm->id, 'reference');
 
         $this->assertCount(1, $source->get_items($teacher->id));
+        $this->assertEquals($source->get_items($teacher->id)[0], $source->get_item('vp0', $teacher->id));
+        $this->assertNull($source->get_item('vp0', $student->id));
+        $this->assertNull($source->get_item('vp1', $teacher->id));
         $this->assertCount(0, $source->get_items($student->id));
     }
     /**

@@ -129,4 +129,52 @@ final class renderer_test extends \advanced_testcase {
         $this->assertStringContainsString('Cat', $foreign);
         $this->assertStringNotContainsString('vimigallery-similarity', $foreign);
     }
+
+    /**
+     * The reference maps of ViMi Pad, one for every form and some special ones.
+     *
+     * @return array[] The stored maps as JSON.
+     */
+    public static function reference_maps(): array {
+        global $CFG;
+        $maps = json_decode(file_get_contents($CFG->dirroot . '/mod/vimipad/tests/fixtures/representation/maps.json'));
+        return array_column(array_map(static fn(\stdClass $map): array => [$map->id, [json_encode($map->stored)]], $maps), 1, 0);
+    }
+
+    /**
+     * A map is handed out as it is stored, with the rules of the form that it has itself, and not of
+     * the one that was noted down when it was copied.
+     *
+     * @dataProvider reference_maps
+     * @param string $map The map as JSON.
+     */
+    public function test_a_map_stays_what_it_is(string $map): void {
+        global $DB, $PAGE;
+        [$course, $cm, $ids] = $this->prepare();
+        $DB->set_field('vimigallery_item', 'mapjson', $map, ['id' => $ids[0]]);
+        $DB->set_field('vimigallery_item', 'mapjson', $map, ['id' => $ids[1]]);
+        $profile = json_decode($map)->profile;
+        $learner = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $album = $this->album($cm, $learner);
+        $comparison = $PAGE->get_renderer('mod_vimigallery')
+            ->render(new compare(\cm_info::create($cm, $learner->id), (string) $ids[0], (string) $ids[1]));
+        foreach ([[$album, 1], [$comparison, 2]] as [$html, $count]) {
+            $page = new \DOMDocument();
+            $page->loadHTML('<?xml encoding="utf-8"?>' . $html, LIBXML_NOERROR);
+            $values = [];
+            foreach ($page->getElementsByTagName('input') as $input) {
+                $values[] = $input->getAttribute('value');
+            }
+            $this->assertCount($count, array_keys($values, $map, true));
+            $this->assertSame(1, preg_match('~_formconfigs">(.*?)</script>~s', $html, $found));
+            $configs = json_decode($found[1], true);
+            $this->assertSame($profile, $configs[$profile]['profile']);
+        }
+        $answer = \core_external\external_api::clean_returnvalue(
+            \mod_vimigallery\external\get_item::execute_returns(),
+            \mod_vimigallery\external\get_item::execute((int) $cm->id, (string) $ids[1])
+        );
+        $this->assertSame($map, $answer['mapjson']);
+        $this->assertSame($profile, json_decode($answer['formconfigs'], true)[$profile]['profile']);
+    }
 }

@@ -29,7 +29,7 @@
 
 import Ajax from 'core/ajax';
 import {buildCommentElement, usesArrowKeys} from 'mod_vimigallery/logic';
-import Notification from 'core/notification';
+import {clear as clearFailure, show as showFailure} from 'mod_vimigallery/failure';
 
 /**
  * The longest wait for an answer, in milliseconds. After that it counts as a failure.
@@ -68,6 +68,8 @@ const mountOne = (mount, showtabs, cmid) => {
     }
     mount.mounted = true;
 
+    clearFailure(container);
+
     const mountWith = (value) => {
         require(['mod_vimipad/editor_lazy'], (editor) => {
             editor.mountValue(container, {
@@ -77,7 +79,7 @@ const mountOne = (mount, showtabs, cmid) => {
                 },
                 profile: mount.profile,
                 readonly: true,
-                formconfig: mount.formconfig,
+                formconfigs: mount.formconfigs,
                 initialView: 'canvas',
                 showViewToggle: showtabs === true,
                 getString: getString,
@@ -94,6 +96,9 @@ const mountOne = (mount, showtabs, cmid) => {
             args: {cmid: cmid, itemid: mount.itemid},
         }], true, true, false, REQUEST_TIMEOUT)[0].then((item) => {
             input.value = item.mapjson;
+            // Only the map itself says for sure which diagram form it has.
+            mount.profile = item.profile;
+            mount.formconfigs = JSON.parse(item.formconfigs);
             container.classList.remove('vimigallery-loading');
             mountWith(item.mapjson);
             return item;
@@ -101,7 +106,7 @@ const mountOne = (mount, showtabs, cmid) => {
             container.classList.remove('vimigallery-loading');
             // Allow a later swipe to try again rather than leaving a blank pane.
             mount.mounted = false;
-            Notification.exception(error);
+            showFailure(container, error);
         });
         return;
     }
@@ -146,7 +151,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
             containerid: container.id,
             inputid: container.getAttribute('data-input'),
             profile: profile,
-            formconfig: formconfigs[profile],
+            formconfigs: formconfigs,
             itemid: container.getAttribute('data-itemid'),
         };
     });
@@ -255,6 +260,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                     }
                 };
                 button.disabled = true;
+                clearFailure(button.parentElement);
                 Ajax.call([{
                     methodname: 'mod_vimigallery_post_comment',
                     args: {cmid: cmid, itemid: itemid, content: content},
@@ -265,7 +271,7 @@ export const init = (rootId, showtabs, cmid, cancomment) => {
                     return comment;
                 }).catch((error) => {
                     release();
-                    Notification.exception(error);
+                    showFailure(button.parentElement, error);
                 });
             });
         });

@@ -18,6 +18,7 @@ namespace mod_vimigallery\output;
 
 use cm_info;
 use mod_vimigallery\source\qtype_source;
+use mod_vimigallery\source\single_item_source;
 use mod_vimigallery\source\source_interface;
 use mod_vimigallery\source\vimipad_source;
 use renderable;
@@ -58,9 +59,9 @@ class gallery implements renderable {
      *
      * Uploads and materialised (static/snapshot) sources come from the stored items.
      *
-     * @return source_interface|null The source, or null for stored items.
+     * @return single_item_source|null The source, or null for stored items.
      */
-    private function live_source(): ?source_interface {
+    private function live_source(): ?single_item_source {
         global $CFG;
 
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
@@ -111,12 +112,7 @@ class gallery implements renderable {
      * @return \stdClass[] The item records.
      */
     public function get_outline(): array {
-        $source = $this->live_source();
-        if ($source !== null) {
-            $items = $source instanceof vimipad_source ? $source->get_outline() : $source->get_items();
-            return array_map([$this, 'presentable'], $items);
-        }
-        return array_map([$this, 'presentable'], $this->stored_items(1));
+        return array_map([$this, 'presentable'], $this->live_source()?->get_outline() ?? $this->stored_items(1));
     }
 
     /**
@@ -131,11 +127,16 @@ class gallery implements renderable {
     private function stored_items(?int $complete = null): array {
         global $DB;
 
-        $items = $DB->get_records(
+        // The database leaves out what may_open() would refuse, or the limit would count that as well.
+        [$select, $params] = $this->openable();
+        $items = $DB->get_records_select(
             'vimigallery_item',
-            ['galleryid' => $this->instance->id, 'visible' => 1],
+            "galleryid = ? AND visible = 1 AND $select",
+            [$this->instance->id, ...$params],
             'sortorder ASC, id ASC',
-            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion'
+            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion',
+            0,
+            source_interface::MAX_ITEMS + 1
         );
         $items = array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
         $this->limited = count($items) > source_interface::MAX_ITEMS;
@@ -147,6 +148,23 @@ class gallery implements renderable {
             $item->mapjson = (string) ($maps[$item->id]->mapjson ?? '');
         }
         return $items;
+    }
+
+    /**
+     * The condition for the stored maps that the current user may open, see {@see gallery::may_open()}.
+     *
+     * @return array{0: string, 1: array} SQL about the table of the maps, and its parameters.
+     */
+    private function openable(): array {
+        global $DB, $USER;
+
+        if (!$this->shows_working_state()) {
+            $working = $DB->sql_like('sourcekey', '?', true, true, true);
+            return ["(sourcekey IS NULL OR $working)", [vimipad_source::WORKING_KEY . '%']];
+        }
+        $keys = array_keys($this->working_keys((int) $USER->id));
+        [$insql, $params] = $DB->get_in_or_equal($keys, SQL_PARAMS_QM, 'param', true, '');
+        return ["sourcekey $insql", $params];
     }
 
     /**
@@ -171,19 +189,50 @@ class gallery implements renderable {
      * @return bool
      */
     public function may_open(\stdClass $item, ?int $userid = null): bool {
-        global $CFG, $USER;
+        global $USER;
 
         if (!$this->shows_working_state() && !vimipad_source::is_working_key($item->sourcekey)) {
             return true;
         }
-        $userid = $userid ?? (int) $USER->id;
+        return isset($this->working_keys($userid ?? (int) $USER->id)[(string) $item->sourcekey]);
+    }
+
+    /**
+     * The working maps that a user may see now.
+     *
+     * @param int $userid The user.
+     * @return array As key => anything.
+     */
+    private function working_keys(int $userid): array {
+        global $CFG;
+
         if (!isset($this->workingkeys[$userid])) {
             require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
             $source = $this->shows_working_state() ? vimigallery_make_source($this->instance) : null;
             $this->workingkeys[$userid] = $source instanceof vimipad_source
                 ? array_flip($source->viewable_working_keys($userid)) : [];
         }
-        return isset($this->workingkeys[$userid][(string) $item->sourcekey]);
+        return $this->workingkeys[$userid];
+    }
+
+    /**
+     * One visible stored map by its number, without the map itself.
+     *
+     * Comments belong to these. What is read live from a source has none.
+     *
+     * @param int $itemid The number.
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    public function get_stored(int $itemid, ?int $userid = null): ?\stdClass {
+        global $DB;
+
+        $item = $DB->get_record(
+            'vimigallery_item',
+            ['id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1],
+            'id, authorname, sourcekey, questionslot, questionversion'
+        );
+        return $item && $this->may_open($item, $userid) ? $this->presentable($item) : null;
     }
 
     /**
@@ -207,18 +256,11 @@ class gallery implements renderable {
         global $DB;
 
         $source = $this->live_source();
-        if ($source instanceof \mod_vimigallery\source\single_item_source) {
+        if ($source !== null) {
             return $source->get_item($itemid);
         }
-        if ($source !== null) {
-            foreach ($source->get_items() as $item) {
-                if ((string) $item->id === $itemid) {
-                    return $item;
-                }
-            }
-            return null;
-        }
-        $item = ctype_digit($itemid) ? $DB->get_record('vimigallery_item', [
+        // No more digits than a number in the database can have.
+        $item = preg_match('/^\d{1,18}$/D', $itemid) ? $DB->get_record('vimigallery_item', [
             'id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1,
         ]) : false;
         return $item && $this->may_open($item) ? $item : null;

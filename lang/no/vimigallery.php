@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Legg til kommentar';
+$string['allcomments'] = 'Vis alle {$a} kommentarer';
 $string['allowcomments'] = 'Tillat kommentarer på kart';
 $string['allowcomments_help'] = 'Når dette er aktivert, kan deltakere med kommentarrettigheten kommentere på hvert kart i galleriet.';
 $string['arrange'] = 'Ordne kart';
@@ -55,6 +56,7 @@ $string['displaymode_page'] = 'På en egen side (lenke og beskrivelse)';
 $string['emptycomment'] = 'Kommentaren er tom.';
 $string['enablecompare'] = 'Aktiver sammenligning side ved side';
 $string['enablecompare_help'] = 'Når dette er aktivert, lar en "Sammenlign"-visning brukere plassere to kart side ved side og se hvor like de er.';
+$string['error:commentlimit'] = 'Galleriet har ikke lagret kommentaren din. Du har allerede skrevet så mange kommentarer her som det er tillatt for én person.';
 $string['error:nomapfiles'] = 'Disse filene kan ikke vises fordi de er for store eller ikke inneholder et ViMi Pad-kart: {$a}';
 $string['error:viewneedspage'] = 'Et galleri på kurssiden åpnes aldri. Velg en annen fullføringsbetingelse, eller vis galleriet på en egen side.';
 $string['error:workingonlyvimipad'] = 'Kartene kan i sin nåværende tilstand kun vises fra en ViMi Pad-aktivitet. For en quiz velger du modellløsninger eller innleveringer fra deltakerne.';

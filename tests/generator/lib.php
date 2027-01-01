@@ -49,6 +49,13 @@ class mod_vimigallery_generator extends testing_module_generator {
             }
         }
 
+        // Behat knows activities by their id number.
+        $source = $record->vimipadsource ?? 0;
+        if (!is_numeric($source)) {
+            global $DB;
+            $record->vimipadsource = $DB->get_field('course_modules', 'id', ['idnumber' => $source], MUST_EXIST);
+        }
+
         return parent::create_instance($record, (array) $options);
     }
 
@@ -65,5 +72,19 @@ class mod_vimigallery_generator extends testing_module_generator {
         } else {
             course_delete_module($cmid);
         }
+    }
+
+    /**
+     * Duplicate an activity the way the running Moodle version wants it.
+     *
+     * @param int $cmid The course module.
+     * @return \cm_info The copy.
+     */
+    public function duplicate_activity(int $cmid): \cm_info {
+        [$course, $cm] = get_course_and_cm_from_cmid($cmid);
+        return method_exists(\core_courseformat\local\cmactions::class, 'duplicate')
+            // Since Moodle 5.2.
+            ? \core_courseformat\formatactions::cm($course)->duplicate($cmid)
+            : duplicate_module($course, $cm);
     }
 }

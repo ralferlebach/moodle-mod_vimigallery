@@ -79,6 +79,27 @@ Install the plugin like any other plugin to folder
 
 See http://docs.moodle.org/en/Installing_plugins for details on installing Moodle plugins
 
+Verifying a download
+--------------------
+
+Next to the ZIP every release has its SHA-256 checksum and, from 1.2.0 on, a signed statement about which commit
+and which workflow it was built from. GitHub signs it by means of Sigstore, so there is no key to download. With the
+command line tool of GitHub:
+
+`gh attestation verify moodle-mod_vimigallery-<version>.zip --repo ralferlebach/moodle-mod_vimigallery`
+
+The command fails if the file was changed or was not built by the pipeline of this repository. Without
+the tool, `sha256sum -c moodle-mod_vimigallery-<version>.zip.sha256` tells whether the file has arrived complete.
+
+
+
+Quick start
+-----------
+
+1. You need a course with a ViMi Pad activity in which somebody has handed in a map, or a map that was exported as a file.
+2. Add the activity "ViMi Gallery" to the course. Choose the ViMi Pad activity as the source and the submissions as what is shown, or upload the file.
+3. Save and open it. Turn the pages with the arrows. With comments switched on, readers can write below each map, up to 1000 comments and 200,000 characters for each person in a gallery. The album shows the latest 50 comments on each map, or fewer if they are very long, and leads to the page with all of them.
+
 
 Usage & Settings
 ----------------
@@ -128,11 +149,30 @@ In static mode the gallery keeps a copy taken when you saved the activity, which
 usable as a record: the album stays as it was even if the underlying maps keep changing. That copy
 can be refreshed from the source at any time.
 
+**Saving a copy publishes it.** This is the difference that matters most when you choose a mode:
+
+| | Live | Static or snapshot |
+|---|---|---|
+| Whose rights decide which maps are in the album? | Those of each reader, at the moment of reading. | Those of the person who saves or refreshes the gallery. |
+| Who sees them? | Each reader sees only what the source activity would show them. | Everybody who may open the gallery sees all of them. |
+| Model solutions | Only for people who may grade in the source activity. | For everybody who may open the gallery. |
+| Submissions, quiz answers and database entries | Rules of the source apply: groups, approval of entries, review options of the quiz. | These rules are not applied again. Copies of all groups and of entries not yet approved are visible, if the person who saved the gallery could see them. |
+| Working state of a ViMi Pad activity | Rules of the source apply. | Rules of the source still apply to every reader. Nobody has handed these maps in, so a copy does not publish them. |
+
+So use a saved copy to show results on purpose, for example model solutions after an exam. If the
+right time has not come yet, restrict access to the gallery or hide it. A restriction also holds back
+the maps, names and comments of a gallery that is embedded in the course page. To keep single maps
+back, hide them on the page for arranging the gallery.
+
 Rendering goes through the activity's embeddable read-only editor, so a map looks here exactly as it
 does in the editor, including its diagram form, and nothing on this page can modify it.
 
 **Pitfall:** a gallery in static mode will not show later edits until you refresh it. That is the
 point of the mode, but it surprises people who expect the album to follow the course.
+
+**Pitfall:** when a teacher opens a submission again in ViMi Pad, it is no submission any more. It leaves
+a live gallery at once. A saved copy stays, because it was published on purpose, until somebody refreshes
+the gallery.
 
 **Pitfall:** author names are only as meaningful as the source allows. Maps materialised from group
 work name the group's contributors, not a single author.
@@ -147,7 +187,8 @@ Data and privacy
 * The plugin stores comments, the order of the maps and, if you ask for a saved copy, copies of the maps with the names of their authors. It sends nothing to other services.
 * The plugin supports Moodle's privacy tools. When the data of one person is deleted, their comments and the copies of their maps go as well. The copy of a joint map stays, without the link to that person.
 * Resetting a course offers to delete the comments and the copies of learners' maps, whoever is still linked to them. Uploaded maps and model solutions stay. A gallery that is refreshed afterwards gets new copies, unless the activity was reset as well.
-* A gallery shows up to 200 maps and says so if there are more.
+* A gallery with stored copies shows up to 200 maps and says so if there are more. A live gallery takes the 200 latest submissions, entries or quiz attempts, without saying so. A quiz attempt counts once, however many ViMi Pad questions it has, so there can be more than 200 maps.
+* A map that cannot be read says so in its place in the album. Copies of it from before are kept.
 
 
 Theme support

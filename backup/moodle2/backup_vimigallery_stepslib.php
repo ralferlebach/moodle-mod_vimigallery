@@ -75,6 +75,9 @@ class backup_vimigallery_activity_structure_step extends backup_activity_structu
         }
 
         if ($userinfo) {
+            // Whose map a copy is. Without this the person would be missing in the backup, and nobody would
+            // find the restored copy again when they ask what is stored about them.
+            $item->annotate_ids('user', 'sourceuserid');
             $contributor->set_source_table('vimigallery_item_user', ['itemid' => backup::VAR_PARENTID], 'id ASC');
             $contributor->annotate_ids('user', 'userid');
             $comment->set_source_table('vimigallery_comment', ['itemid' => backup::VAR_PARENTID], 'id ASC');

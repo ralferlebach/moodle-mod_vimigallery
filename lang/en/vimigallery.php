@@ -25,6 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Add comment';
+$string['allcomments'] = 'Show all comments';
 $string['allowcomments'] = 'Allow comments on maps';
 $string['allowcomments_help'] = 'When enabled, learners with the comment capability can comment on each map in the gallery.';
 $string['arrange'] = 'Arrange maps';
@@ -52,6 +53,7 @@ $string['displaymode_page'] = 'On a separate page (link and description)';
 $string['emptycomment'] = 'The comment is empty.';
 $string['enablecompare'] = 'Enable side-by-side comparison';
 $string['enablecompare_help'] = 'When enabled, a "Compare" view lets users place two maps side by side and see how similar they are.';
+$string['error:commentlimit'] = 'Your comment was not stored. You have already written as many comments in this gallery as one person can.';
 $string['error:nomapfiles'] = 'These files cannot be shown because they are too large or do not contain a ViMi Pad map: {$a}';
 $string['error:viewneedspage'] = 'A gallery on the course page is never opened. Choose another completion condition, or show the gallery on a separate page.';
 $string['error:workingonlyvimipad'] = 'Only a ViMi Pad activity has a current working state. Choose model solutions or learner submissions for a quiz.';

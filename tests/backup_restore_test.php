@@ -296,7 +296,9 @@ final class backup_restore_test extends \advanced_testcase {
             'workspaceid' => $workspace->id, 'revision' => 1, 'snapshotjson' => $map, 'submittedby' => $learner->id,
             'status' => 1, 'cohortjson' => '', 'timecreated' => 1,
         ]);
-        $DB->set_field('vimipad_workspace', 'submittedsnapshotid', $snapshot, ['id' => $workspace->id]);
+        $DB->update_record('vimipad_workspace', (object) [
+            'id' => $workspace->id, 'submittedsnapshotid' => $snapshot, 'locked' => 1,
+        ]);
         // A database entry.
         $data = $gen->create_module('data', ['course' => $course->id]);
         $fieldid = $DB->insert_record('data_fields', (object) [
@@ -368,5 +370,30 @@ final class backup_restore_test extends \advanced_testcase {
             $this->assertEquals($item, $DB->get_record('vimigallery_item', ['galleryid' => $gallery->id]), $kind);
             $this->assertSame("About $kind", $DB->get_field('vimigallery_comment', 'content', ['itemid' => $item->id]));
         }
+    }
+
+    /**
+     * A restored copy is found again by the person whose map it is, also after they have left the course.
+     *
+     * Only the copy itself says so then. The backup has to take the person along for its sake.
+     */
+    public function test_restored_copies_belong_to_somebody(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $gone = $gen->create_user(['firstname' => 'Anna', 'lastname' => 'Left']);
+        $gallery = $gen->create_module('vimigallery', ['course' => $course->id]);
+        $DB->insert_record('vimigallery_item', (object) [
+            'galleryid' => $gallery->id, 'sortorder' => 0, 'visible' => 1, 'sourcetype' => 'qtype', 'profile' => 'conceptmap',
+            'mapjson' => '{"nodes":[]}', 'authorname' => 'Anna Left', 'sourceuserid' => $gone->id, 'sourcekey' => 'qa1_1',
+            'learnerwork' => 1, 'timecreated' => 1,
+        ]);
+        $new = $DB->get_record('vimigallery', ['course' => $this->roundtrip($course)], '*', MUST_EXIST);
+        $this->assertEquals($gone->id, $DB->get_field('vimigallery_item', 'sourceuserid', ['galleryid' => $new->id]));
+        $context = \context_module::instance(get_coursemodule_from_instance('vimigallery', $new->id)->id);
+        $found = privacy\provider::get_contexts_for_userid((int) $gone->id)->get_contextids();
+        $this->assertContainsEquals($context->id, $found);
     }
 }
