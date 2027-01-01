@@ -2,6 +2,21 @@
 
 
 
+## 1.2.0-dev, build 2027010101
+
+A state for development, not for real use. Only mod_vimigallery changes; the other three plugins stay at 2027010100.
+
+### Fixed
+- Reading comments now has a bound in the database as well, not only in PHP: however many comments there are, a page reads
+  only the few it shows. The album asks each map for its latest in one round trip; the page with all comments walks them by
+  keyset (First/Previous/Next/Last), not by counting. No comment is deleted. (#26, dynamischer PEN-Test)
+- The gallery's list of maps is bounded in the database too: hidden and unreadable maps are left out before the limit counts,
+  and at most MAX_ITEMS are read. (#26)
+
+### Added
+- Indexes `itemid, timecreated, id` and `galleryid, userid, timecreated` on the comments, and `galleryid, visible, sortorder, id`
+  on the items, so a page finds what it shows without scanning the rest. Upgrade step 2027010101.
+
 ## 1.2.0-dev, build 2027010100
 
 Needs mod_vimipad 2027010100. A state for development, not for real use.

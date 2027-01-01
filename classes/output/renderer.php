@@ -17,6 +17,7 @@
 namespace mod_vimigallery\output;
 
 use html_writer;
+use mod_vimigallery\local\comment_service;
 use moodle_url;
 use plugin_renderer_base;
 
@@ -51,7 +52,7 @@ class renderer extends plugin_renderer_base {
 
         // The comments for the page in a few queries, rather than some per slide.
         $allcomments = $gallery->allow_comments()
-            ? \mod_vimigallery\local\comment_service::get_for_items(array_filter(array_column($items, 'id'), 'is_numeric'))
+            ? comment_service::get_for_items(array_filter(array_column($items, 'id'), 'is_numeric'))
             : [];
 
         $rootid = 'vimigallery_' . $gallery->instance->id;
@@ -230,10 +231,10 @@ class renderer extends plugin_renderer_base {
     protected function render_comments(gallery $gallery, int $itemid, ?\stdClass $loaded): string {
         $comments = $loaded->comments ?? [];
         $more = '';
-        if ($loaded !== null && $loaded->total > count($comments)) {
+        if ($loaded !== null && $loaded->more) {
             $more = html_writer::div(html_writer::link(
                 new \moodle_url('/mod/vimigallery/comments.php', ['id' => $gallery->cmid(), 'item' => $itemid]),
-                get_string('allcomments', 'mod_vimigallery', $loaded->total)
+                get_string('allcomments', 'mod_vimigallery')
             ), 'vimigallery-comments-more mb-2');
         }
         $listhtml = html_writer::tag('ul', $this->comment_items($comments), [
@@ -289,26 +290,31 @@ class renderer extends plugin_renderer_base {
      * Render all comments on one map, a page at a time.
      *
      * @param \stdClass $item The map, as the gallery shows it to this viewer.
-     * @param int $page The page, counting from 0.
-     * @param \moodle_url $url The address of this page.
+     * @param int $after Begin after this comment, or 0.
+     * @param int $before End before this comment, or 0.
+     * @param \moodle_url $url The address of the first page.
      * @return string HTML.
      */
-    public function comment_page(\stdClass $item, int $page, \moodle_url $url): string {
-        global $DB;
-
-        $perpage = \mod_vimigallery\local\comment_service::PER_MAP;
-        $total = $DB->count_records('vimigallery_comment', ['itemid' => $item->id]);
-        // Comments may have gone since somebody took the address.
-        $page = max(0, min($page, (int) ceil($total / $perpage) - 1));
+    public function comment_page(\stdClass $item, int $after, int $before, \moodle_url $url): string {
+        $page = comment_service::get_page((int) $item->id, $after, $before);
+        $links = [];
+        if ($page->older) {
+            $links['firstpage'] = [];
+            $links['previous'] = ['before' => $page->comments[0]->id ?? comment_service::END];
+        }
+        if ($page->newer) {
+            $links['next'] = ['after' => end($page->comments)->id ?? 0];
+            $links['lastpage'] = ['before' => comment_service::END];
+        }
+        $bar = '';
+        foreach ($links as $text => $params) {
+            $bar .= html_writer::link(new \moodle_url($url, $params), get_string($text), ['class' => 'btn btn-link btn-sm']);
+        }
+        $bar = $bar === '' ? '' : html_writer::tag('nav', $bar, ['aria-label' => get_string('page'), 'class' => 'mb-2']);
         $about = implode(' · ', array_filter([(string) $item->authorname, gallery::question_label($item)]));
-        $bar = $this->output->render(new \core\output\paging_bar($total, $page, $perpage, $url));
         return ($about === '' ? '' : html_writer::tag('p', s($about), ['class' => 'text-muted']))
             . $bar
-            . html_writer::tag(
-                'ul',
-                $this->comment_items(\mod_vimigallery\local\comment_service::get_page((int) $item->id, $page)),
-                ['class' => 'vimigallery-comments list-unstyled']
-            )
+            . html_writer::tag('ul', $this->comment_items($page->comments), ['class' => 'vimigallery-comments list-unstyled'])
             . $bar;
     }
 

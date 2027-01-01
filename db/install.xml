@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/vimigallery/db" VERSION="2026122701" COMMENT="mod_vimigallery database schema"
+<XMLDB PATH="mod/vimigallery/db" VERSION="2027010101" COMMENT="mod_vimigallery database schema"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd">
   <TABLES>
@@ -52,6 +52,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="galleryid-sortorder" UNIQUE="false" FIELDS="galleryid, sortorder"/>
+        <INDEX NAME="galleryid-visible-sortorder-id" UNIQUE="false" FIELDS="galleryid, visible, sortorder, id"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="vimigallery_comment" COMMENT="Learner comments on individual maps">
@@ -72,7 +73,8 @@
         <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="itemid-timecreated" UNIQUE="false" FIELDS="itemid, timecreated"/>
+        <INDEX NAME="itemid-timecreated-id" UNIQUE="false" FIELDS="itemid, timecreated, id"/>
+        <INDEX NAME="galleryid-userid-timecreated" UNIQUE="false" FIELDS="galleryid, userid, timecreated"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="vimigallery_item_user" COMMENT="Contributors to a materialised item, for group maps">

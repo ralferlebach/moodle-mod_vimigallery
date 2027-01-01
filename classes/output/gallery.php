@@ -127,11 +127,16 @@ class gallery implements renderable {
     private function stored_items(?int $complete = null): array {
         global $DB;
 
-        $items = $DB->get_records(
+        // The database leaves out what may_open() would refuse, or the limit would count that as well.
+        [$select, $params] = $this->openable();
+        $items = $DB->get_records_select(
             'vimigallery_item',
-            ['galleryid' => $this->instance->id, 'visible' => 1],
+            "galleryid = ? AND visible = 1 AND $select",
+            [$this->instance->id, ...$params],
             'sortorder ASC, id ASC',
-            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion'
+            'id, galleryid, sortorder, profile, authorname, sourcekey, questionslot, questionversion',
+            0,
+            source_interface::MAX_ITEMS + 1
         );
         $items = array_values(array_filter($items, fn(\stdClass $item): bool => $this->may_open($item)));
         $this->limited = count($items) > source_interface::MAX_ITEMS;
@@ -143,6 +148,23 @@ class gallery implements renderable {
             $item->mapjson = (string) ($maps[$item->id]->mapjson ?? '');
         }
         return $items;
+    }
+
+    /**
+     * The condition for the stored maps that the current user may open, see {@see gallery::may_open()}.
+     *
+     * @return array{0: string, 1: array} SQL about the table of the maps, and its parameters.
+     */
+    private function openable(): array {
+        global $DB, $USER;
+
+        if (!$this->shows_working_state()) {
+            $working = $DB->sql_like('sourcekey', '?', true, true, true);
+            return ["(sourcekey IS NULL OR $working)", [vimipad_source::WORKING_KEY . '%']];
+        }
+        $keys = array_keys($this->working_keys((int) $USER->id));
+        [$insql, $params] = $DB->get_in_or_equal($keys, SQL_PARAMS_QM, 'param', true, '');
+        return ["sourcekey $insql", $params];
     }
 
     /**
@@ -167,19 +189,30 @@ class gallery implements renderable {
      * @return bool
      */
     public function may_open(\stdClass $item, ?int $userid = null): bool {
-        global $CFG, $USER;
+        global $USER;
 
         if (!$this->shows_working_state() && !vimipad_source::is_working_key($item->sourcekey)) {
             return true;
         }
-        $userid = $userid ?? (int) $USER->id;
+        return isset($this->working_keys($userid ?? (int) $USER->id)[(string) $item->sourcekey]);
+    }
+
+    /**
+     * The working maps that a user may see now.
+     *
+     * @param int $userid The user.
+     * @return array As key => anything.
+     */
+    private function working_keys(int $userid): array {
+        global $CFG;
+
         if (!isset($this->workingkeys[$userid])) {
             require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
             $source = $this->shows_working_state() ? vimigallery_make_source($this->instance) : null;
             $this->workingkeys[$userid] = $source instanceof vimipad_source
                 ? array_flip($source->viewable_working_keys($userid)) : [];
         }
-        return isset($this->workingkeys[$userid][(string) $item->sourcekey]);
+        return $this->workingkeys[$userid];
     }
 
     /**

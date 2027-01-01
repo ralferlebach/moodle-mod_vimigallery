@@ -26,7 +26,8 @@ require_once(__DIR__ . '/../../config.php');
 
 $id = required_param('id', PARAM_INT);
 $itemid = required_param('item', PARAM_INT);
-$page = optional_param('page', 0, PARAM_INT);
+$after = optional_param('after', 0, PARAM_INT);
+$before = optional_param('before', 0, PARAM_INT);
 
 $cm = get_coursemodule_from_id('vimigallery', $id, 0, false, MUST_EXIST);
 $course = get_course($cm->course);
@@ -43,7 +44,7 @@ if ($item === null) {
 }
 
 $url = new moodle_url('/mod/vimigallery/comments.php', ['id' => $id, 'item' => $itemid]);
-$PAGE->set_url($url, $page > 0 ? ['page' => $page] : []);
+$PAGE->set_url($url, array_filter(['after' => $after, 'before' => $before]));
 $PAGE->set_context($context);
 $PAGE->set_cm($cm, $course);
 $PAGE->set_title(get_string('comments', 'mod_vimigallery') . ': ' . format_string($cm->name));
@@ -53,7 +54,7 @@ $output = $PAGE->get_renderer('mod_vimigallery');
 
 echo $output->header();
 echo $output->heading(get_string('comments', 'mod_vimigallery'));
-echo $output->comment_page($item, $page, $url);
+echo $output->comment_page($item, $after, $before, $url);
 echo html_writer::div(html_writer::link(
     new moodle_url('/mod/vimigallery/view.php', ['id' => $id]),
     get_string('backto', 'moodle', format_string($cm->name)),

@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Add comment';
-$string['allcomments'] = 'Show all {$a} comments';
+$string['allcomments'] = 'Show all comments';
 $string['allowcomments'] = 'Allow comments on maps';
 $string['allowcomments_help'] = 'When enabled, learners with the comment capability can comment on each map in the gallery.';
 $string['arrange'] = 'Arrange maps';

@@ -101,7 +101,7 @@ final class old_comments_test extends \advanced_testcase {
         } finally {
             $DB = $real;
         }
-        return [$page, $counter->bytes];
+        return [$page, $counter->bytes, $counter->rows];
     }
 
     /**
@@ -154,15 +154,17 @@ final class old_comments_test extends \advanced_testcase {
         $this->write(0, $count, 'short');
         $this->write(1, 2, 'short');
         $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'student'));
-        [$page, $bytes] = $this->view();
+        [$page, $bytes, $rows] = $this->view();
         $this->assertSame([...range($count - comment_service::PER_MAP + 1, $count), 1, 2], self::numbers($page));
-        $link = get_string('allcomments', 'mod_vimigallery', $count);
         $this->assertSame(1, substr_count($page, '/mod/vimigallery/comments.php'));
-        $this->assertStringContainsString($link, $page);
+        $this->assertStringContainsString(get_string('allcomments', 'mod_vimigallery'), $page);
 
-        // What is read does not grow with them.
+        // Neither the bytes read nor the comment rows visited grow with the stock.
         $this->write(0, 5 * $count, 'short');
-        $this->assertEqualsWithDelta($bytes, $this->view()[1], 500);
+        [, $morebytes, $morerows] = $this->view();
+        $this->assertEqualsWithDelta($bytes, $morebytes, 500);
+        $this->assertEqualsWithDelta($rows, $morerows, 5);
+        $this->assertLessThan((count($this->maps) + 1) * (comment_service::PER_MAP + 1), $rows);
 
         // A hidden map costs nothing, and its comments can no more be opened than the map.
         $DB->set_field('vimigallery_item', 'visible', 0, ['id' => $this->maps[0]]);
@@ -184,11 +186,13 @@ final class old_comments_test extends \advanced_testcase {
             $this->write($map, 12, $long);
         }
         $loaded = comment_service::get_for_items($this->maps);
-        $this->assertSame(array_fill(0, 20, 12), array_column($loaded, 'total'));
+        $this->assertCount(20, $loaded);
         $characters = 0;
         foreach ($loaded as $map) {
+            // Every map shows its latest, and says there are more behind the budget.
             $this->assertNotEmpty($map->comments);
             $this->assertStringStartsWith('#12#', end($map->comments)->content);
+            $this->assertTrue($map->more);
             $characters += array_sum(array_map('core_text::strlen', array_column($map->comments, 'content')));
         }
         $this->assertLessThanOrEqual(comment_service::PER_PAGE_CHARACTERS, $characters);
@@ -199,7 +203,7 @@ final class old_comments_test extends \advanced_testcase {
 
         // One that is longer than any comment may be, from a forged backup.
         $this->write(0, 1, str_repeat('x', 5 * comment_service::MAX_LENGTH));
-        foreach (comment_service::get_page($this->maps[0], 0) as $comment) {
+        foreach (comment_service::get_page($this->maps[0])->comments as $comment) {
             $this->assertLessThanOrEqual(comment_service::MAX_LENGTH, \core_text::strlen($comment->content));
         }
     }
@@ -213,26 +217,32 @@ final class old_comments_test extends \advanced_testcase {
         $this->write(0, 120, '<b>bold</b>');
         $this->write(1, 1, 'other map');
         $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'student'));
-        $open = fn(int $page): string => $this->open(['id' => $this->gallery->cmid, 'item' => $this->maps[0], 'page' => $page]);
+        $open = fn(array $p): string => $this->open(['id' => $this->gallery->cmid, 'item' => $this->maps[0]] + $p);
         $seen = [];
-        foreach ([0, 1, 2] as $number) {
-            $page = $open($number);
-            $this->assertLessThanOrEqual(comment_service::PER_MAP, count(self::numbers($page)));
-            $seen = [...$seen, ...self::numbers($page)];
+        $params = [];
+        $pages = 0;
+        do {
+            $page = $open($params);
+            $pages++;
+            $nums = self::numbers($page);
+            $this->assertLessThanOrEqual(comment_service::PER_MAP, count($nums));
+            $seen = [...$seen, ...$nums];
             $this->assertStringNotContainsString('<b>bold', $page);
             $this->assertStringNotContainsString('other map', $page);
             $this->assertStringContainsString('Ada O &amp; Long', $page);
             $this->assertStringContainsString('Map &lt;0&gt;', $page);
             $this->assertStringContainsString('/mod/vimigallery/view.php?id=' . $this->gallery->cmid, $page);
-        }
+            // Follow the page's own "next" link, as a reader would.
+            $params = preg_match('~comments\\.php\\?[^"\']*?after=(\\d+)~', $page, $m) ? ['after' => (int) $m[1]] : null;
+        } while ($params !== null && $pages < 10);
         $this->assertSame(range(1, 120), $seen);
-        // Beyond the end it is the last page, before the beginning the first one.
-        $this->assertSame(range(101, 120), self::numbers($open(99)));
-        $this->assertSame(range(1, 50), self::numbers($open(-5)));
+        // The last page shows the newest, an address from before the first one shows the oldest.
+        $this->assertSame(range(71, 120), self::numbers($open(['before' => comment_service::END])));
+        $this->assertSame(range(1, 50), self::numbers($open(['after' => PHP_INT_MAX])));
 
         // Without names of the maps there is none here either. Who wrote a comment is always said.
         $DB->set_field('vimigallery', 'showauthors', 0, ['id' => $this->gallery->id]);
-        $page = $open(0);
+        $page = $open([]);
         $this->assertStringNotContainsString('Map &lt;0&gt;', $page);
         $this->assertStringContainsString('Ada O &amp; Long', $page);
     }

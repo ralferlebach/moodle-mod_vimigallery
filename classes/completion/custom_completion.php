@@ -40,8 +40,8 @@ class custom_completion extends activity_custom_completion {
         if ($min <= 0) {
             return COMPLETION_INCOMPLETE;
         }
-        $count = \mod_vimigallery\local\comment_service::count_for_user($this->cm->instance, $this->userid);
-        return $count >= $min ? COMPLETION_COMPLETE : COMPLETION_INCOMPLETE;
+        $enough = \mod_vimigallery\local\comment_service::has_written((int) $this->cm->instance, $this->userid, $min);
+        return $enough ? COMPLETION_COMPLETE : COMPLETION_INCOMPLETE;
     }
 
     /**

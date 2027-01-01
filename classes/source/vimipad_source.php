@@ -42,7 +42,7 @@ class vimipad_source implements single_item_source {
     public const MODE_WORKING = 'working';
 
     /** @var string Prefix of the identity of a working map, followed by the workspace id. */
-    private const WORKING_KEY = 'vpw';
+    public const WORKING_KEY = 'vpw';
 
     /** @var int The course module id of the source ViMi Pad activity. */
     protected int $cmid;

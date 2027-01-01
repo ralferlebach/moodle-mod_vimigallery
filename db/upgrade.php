@@ -226,5 +226,33 @@ function xmldb_vimigallery_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122701, 'vimigallery');
     }
 
+    if ($oldversion < 2027010101) {
+        // However many comments and maps there are, a page finds the ones it shows in one of these
+        // indexes, in the right order and without counting or sorting the others.
+        foreach (
+            [
+                'vimigallery_item' => ['galleryid-visible-sortorder-id' => ['galleryid', 'visible', 'sortorder', 'id']],
+                'vimigallery_comment' => [
+                    'itemid-timecreated-id' => ['itemid', 'timecreated', 'id'],
+                    'galleryid-userid-timecreated' => ['galleryid', 'userid', 'timecreated'],
+                ],
+            ] as $name => $indexes
+        ) {
+            foreach ($indexes as $indexname => $fields) {
+                $index = new xmldb_index($indexname, XMLDB_INDEX_NOTUNIQUE, $fields);
+                if (!$dbman->index_exists(new xmldb_table($name), $index)) {
+                    $dbman->add_index(new xmldb_table($name), $index);
+                }
+            }
+        }
+        // The new one takes its place.
+        $table = new xmldb_table('vimigallery_comment');
+        $index = new xmldb_index('itemid-timecreated', XMLDB_INDEX_NOTUNIQUE, ['itemid', 'timecreated']);
+        if ($dbman->index_exists($table, $index)) {
+            $dbman->drop_index($table, $index);
+        }
+        upgrade_mod_savepoint(true, 2027010101, 'vimigallery');
+    }
+
     return true;
 }
