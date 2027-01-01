@@ -239,7 +239,10 @@ function xmldb_vimigallery_upgrade($oldversion) {
             ] as $name => $indexes
         ) {
             foreach ($indexes as $indexname => $fields) {
-                $index = new xmldb_index($indexname, XMLDB_INDEX_NOTUNIQUE, $fields);
+                // Second argument null is equivalent to XMLDB_INDEX_NOTUNIQUE here: xmldb_index::set_attributes
+                // sets unique = !empty($type), so null yields a non-unique index. We pass null because the Moodle
+                // PHPStan stub types the parameter as string|null and rejects the bool false (= XMLDB_INDEX_NOTUNIQUE).
+                $index = new xmldb_index($indexname, null, $fields);
                 if (!$dbman->index_exists(new xmldb_table($name), $index)) {
                     $dbman->add_index(new xmldb_table($name), $index);
                 }
@@ -247,7 +250,7 @@ function xmldb_vimigallery_upgrade($oldversion) {
         }
         // The new one takes its place.
         $table = new xmldb_table('vimigallery_comment');
-        $index = new xmldb_index('itemid-timecreated', XMLDB_INDEX_NOTUNIQUE, ['itemid', 'timecreated']);
+        $index = new xmldb_index('itemid-timecreated', null, ['itemid', 'timecreated']);
         if ($dbman->index_exists($table, $index)) {
             $dbman->drop_index($table, $index);
         }

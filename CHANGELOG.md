@@ -2,6 +2,21 @@
 
 
 
+## 1.2.0-dev, build 2027010102
+
+A state for development, not for real use. Only mod_vimigallery changes; the other three plugins stay at 2027010100.
+This build fixes the failing CI of build 2027010101 without changing any runtime behaviour.
+
+### Fixed
+- The upgrade step from 2027010101 no longer fails static analysis. The two `xmldb_index` objects for the new indexes are now
+  built with `null` as the type argument instead of the `XMLDB_INDEX_NOTUNIQUE` constant. Both mean exactly the same thing — a
+  non-unique index, because `xmldb_index::set_attributes()` reads the type as `!empty($type)` — but the Moodle PHPStan stub types
+  the argument as `string|null` and rejected the constant's boolean value `false`. The indexes created are unchanged. The fix is
+  in the shipped PHP, so it no longer depends on the PHPStan baseline, which `git archive` strips via `.gitattributes`.
+- The S5 Playwright story now matches the keyset comment pages it is meant to exercise (the "Show all comments" link without a
+  count, the "Last page" link, and no assertion on the old per-map error text). This alignment was missing from the build that
+  reached `development`.
+
 ## 1.2.0-dev, build 2027010101
 
 A state for development, not for real use. Only mod_vimigallery changes; the other three plugins stay at 2027010100.
