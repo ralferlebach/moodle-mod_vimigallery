@@ -28,6 +28,15 @@ class comment_service {
     public const MAX_LENGTH = 20000;
 
     /**
+     * @var int The most comments of one person in a gallery. A page shows all comments on its maps, so without
+     *     a bound one person could make it too large for everybody.
+     */
+    public const MAX_COMMENTS = 1000;
+
+    /** @var int The most characters in all comments of one person in a gallery. */
+    public const MAX_CHARACTERS = 200000;
+
+    /**
      * Store a comment on a map and refresh completion for the author.
      *
      * @param \stdClass $cm The gallery course module.
@@ -48,10 +57,10 @@ class comment_service {
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
         $record = vimigallery_exclusively(
             (int) $cm->instance,
-            static fn(): ?\stdClass => self::store($cm, $itemid, $userid, $content)
+            static fn(): \stdClass|string => self::store($cm, $itemid, $userid, $content)
         );
-        if ($record === null) {
-            throw new \moodle_exception('invaliditem', 'mod_vimigallery');
+        if (is_string($record)) {
+            throw new \moodle_exception($record, 'mod_vimigallery');
         }
 
         \mod_vimigallery\event\comment_created::create([
@@ -78,9 +87,9 @@ class comment_service {
      * @param int $itemid The map (vimigallery_item) id.
      * @param int $userid The author.
      * @param string $content The comment text.
-     * @return \stdClass|null The stored comment record, or null if this map takes no comments.
+     * @return \stdClass|string The stored comment record, or the error if this map takes no comment from this person.
      */
-    private static function store(\stdClass $cm, int $itemid, int $userid, string $content): ?\stdClass {
+    private static function store(\stdClass $cm, int $itemid, int $userid, string $content): \stdClass|string {
         global $DB;
 
         // The item must belong to this gallery and be one the reader can see:
@@ -92,7 +101,19 @@ class comment_service {
             'visible' => 1,
         ]);
         if (!$item || !(new \mod_vimigallery\output\gallery(\cm_info::create($cm)))->may_open($item, $userid)) {
-            return null;
+            return 'invaliditem';
+        }
+        $sofar = $DB->get_record_sql(
+            'SELECT COUNT(1) AS comments, SUM(' . $DB->sql_length('content') . ') AS characters
+               FROM {vimigallery_comment}
+              WHERE galleryid = ? AND userid = ?',
+            [$cm->instance, $userid]
+        );
+        if (
+            $sofar->comments >= self::MAX_COMMENTS
+            || (int) $sofar->characters + \core_text::strlen($content) > self::MAX_CHARACTERS
+        ) {
+            return 'error:commentlimit';
         }
 
         $now = time();
@@ -130,19 +151,20 @@ class comment_service {
     }
 
     /**
-     * All comments of a gallery, grouped by item id.
+     * All comments on some maps, grouped by map.
      *
      * Loading them per item would cost two queries per slide (comments plus the
      * authors), so a gallery page would scale with the number of maps. This does
-     * it in two queries for the whole page.
+     * it in two queries for the whole page. It takes the maps that are shown, so that
+     * comments on a hidden one cost nothing.
      *
-     * @param int $galleryid The gallery instance id.
+     * @param int[] $itemids The maps.
      * @return array Map of itemid => list of comments (each with authorname).
      */
-    public static function get_for_gallery(int $galleryid): array {
+    public static function get_for_items(array $itemids): array {
         global $DB;
 
-        $comments = $DB->get_records('vimigallery_comment', ['galleryid' => $galleryid], 'timecreated ASC, id ASC');
+        $comments = $DB->get_records_list('vimigallery_comment', 'itemid', $itemids, 'timecreated ASC, id ASC');
         if (empty($comments)) {
             return [];
         }

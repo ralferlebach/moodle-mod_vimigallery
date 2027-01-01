@@ -2,6 +2,25 @@
 
 
 
+## 1.2.0-dev, build 2026123102
+
+Needs mod_vimipad 2026123102. A state for development, not for real use.
+
+### Changed
+- One person can write up to 1000 comments with 200,000 characters altogether in a gallery. A page shows all comments on its maps, so before
+  one person could make it too large for everybody. (#26)
+- A database entry or a submission whose map is damaged has a place in the album and says so there. Before, it was missing without a word.
+  Quiz answers have worked this way already. (#26)
+
+### Fixed
+- Large maps in a database or a ViMi Pad activity no longer keep a page from coming up. The album read all of them although it shows one, and
+  about 25 large maps of one person were enough to break the course page for everybody. Now one map is read at a time, as for a quiz. (#26)
+- The comparison of large maps no longer runs into the time limit. Two maps with 200 concepts take a fraction of a second. (#26)
+- A copy that was restored from a backup is found again when the person asks what is stored about them, also if they are no longer in the
+  course or only the gallery was backed up. Copies that were restored before are not repaired. (#26)
+- Comments on hidden maps are not read for the page, and arranging a gallery does not read its maps. (#26)
+- A map number with too many digits is refused like any other wrong number, not with an error of the database. (#26)
+
 ## 1.2.0-dev, build 2026123100
 
 No changes to the plugin itself. Needs mod_vimipad 2026123100. A state for development, not for real use.

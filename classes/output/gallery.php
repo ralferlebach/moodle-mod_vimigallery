@@ -59,9 +59,9 @@ class gallery implements renderable {
      *
      * Uploads and materialised (static/snapshot) sources come from the stored items.
      *
-     * @return source_interface|null The source, or null for stored items.
+     * @return single_item_source|null The source, or null for stored items.
      */
-    private function live_source(): ?source_interface {
+    private function live_source(): ?single_item_source {
         global $CFG;
 
         require_once($CFG->dirroot . '/mod/vimigallery/lib.php');
@@ -112,12 +112,7 @@ class gallery implements renderable {
      * @return \stdClass[] The item records.
      */
     public function get_outline(): array {
-        $source = $this->live_source();
-        if ($source !== null) {
-            $items = $source instanceof single_item_source ? $source->get_outline() : $source->get_items();
-            return array_map([$this, 'presentable'], $items);
-        }
-        return array_map([$this, 'presentable'], $this->stored_items(1));
+        return array_map([$this, 'presentable'], $this->live_source()?->get_outline() ?? $this->stored_items(1));
     }
 
     /**
@@ -208,18 +203,11 @@ class gallery implements renderable {
         global $DB;
 
         $source = $this->live_source();
-        if ($source instanceof single_item_source) {
+        if ($source !== null) {
             return $source->get_item($itemid);
         }
-        if ($source !== null) {
-            foreach ($source->get_items() as $item) {
-                if ((string) $item->id === $itemid) {
-                    return $item;
-                }
-            }
-            return null;
-        }
-        $item = ctype_digit($itemid) ? $DB->get_record('vimigallery_item', [
+        // No more digits than a number in the database can have.
+        $item = preg_match('/^\d{1,18}$/D', $itemid) ? $DB->get_record('vimigallery_item', [
             'id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1,
         ]) : false;
         return $item && $this->may_open($item) ? $item : null;

@@ -50,7 +50,7 @@ function vimigallery_supports($feature) {
  * Build the source adapter for a gallery, or null for uploaded maps.
  *
  * @param stdClass $gallery The gallery instance record.
- * @return \mod_vimigallery\source\source_interface|null The adapter, or null.
+ * @return \mod_vimigallery\source\single_item_source|null The adapter, or null.
  */
 function vimigallery_make_source($gallery) {
     switch ($gallery->sourcetype) {
@@ -493,6 +493,8 @@ function vimigallery_collect_entries($gallery, context_module $context) {
         $learnerwork = $gallery->sourcemode !== 'reference' || !in_array($gallery->sourcetype, ['vimipad', 'qtype'], true);
         // Activity sources: materialise for static/snapshot; live keeps no items.
         if ($gallery->freshness !== 'live') {
+            // All maps at once, but only for a teacher who has just asked for copies.
+            raise_memory_limit(MEMORY_HUGE);
             foreach ($source->get_items() as $sourceitem) {
                 // Of a damaged map there is nothing to copy. A copy from before is kept, see withheld().
                 if (!empty($sourceitem->damaged)) {

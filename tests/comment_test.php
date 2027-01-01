@@ -172,7 +172,7 @@ final class comment_test extends \advanced_testcase {
         comment_service::post($cm, $seconditem, (int) $two->id, 'second');
 
         $before = $DB->perf_get_reads();
-        $grouped = comment_service::get_for_gallery((int) $cm->instance);
+        $grouped = comment_service::get_for_items([$itemid, $seconditem]);
         $reads = $DB->perf_get_reads() - $before;
 
         $this->assertCount(1, $grouped[$itemid]);

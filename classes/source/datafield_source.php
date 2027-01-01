@@ -29,7 +29,10 @@ namespace mod_vimigallery\source;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class datafield_source implements source_interface {
+class datafield_source implements single_item_source {
+    /** @var string Prefix of the identity of a map, followed by the entry. */
+    private const KEY = 'df';
+
     /** @var int The course module id of the source database. */
     protected int $cmid;
 
@@ -54,16 +57,60 @@ class datafield_source implements source_interface {
      * @return \stdClass[] The visible maps, in entry order.
      */
     public function get_items(?int $userid = null): array {
+        return $this->collect($userid);
+    }
+
+    /**
+     * The visible maps, only the first of them complete.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass[] The same items in the same order.
+     */
+    public function get_outline(?int $userid = null): array {
+        return $this->collect($userid, null, true);
+    }
+
+    /**
+     * One of the visible maps, without reading the others.
+     *
+     * @param string $itemid The item id.
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass|null The item, or null if the viewer may not see it.
+     * @throws \moodle_exception If the map is damaged.
+     */
+    public function get_item(string $itemid, ?int $userid = null): ?\stdClass {
+        return map_reader::whole($this->collect($userid, $itemid)[0] ?? null);
+    }
+
+    /**
+     * The maps the viewer may see: all, all in outline, or one.
+     *
+     * @param int|null $userid The viewer, or null for the current user.
+     * @param string|null $only Read just the item with this id.
+     * @param bool $outline Leave out all maps but the first.
+     * @return \stdClass[] The items.
+     */
+    private function collect(?int $userid, ?string $only = null, bool $outline = false): array {
         global $USER;
 
         $userid = $userid ?? (int) $USER->id;
-
         $source = $this->resolve_source($userid);
         if ($source === null) {
             return [];
         }
-
-        return $this->build_items($this->fetch_records($source, $userid));
+        // What the list does not show, nobody can ask for either.
+        $records = array_filter(
+            $this->fetch_records($source, $userid),
+            static fn(\stdClass $record): bool => $only === null || self::KEY . $record->id === $only
+        );
+        // Author names in one query rather than one per record.
+        $names = \mod_vimigallery\local\comment_service::author_names(array_column($records, 'userid'));
+        return map_table::items('data_content', 'content', array_map(static fn(\stdClass $record): \stdClass => (object) [
+            'mapid' => (int) $record->contentid,
+            'originkey' => self::KEY . $record->id,
+            'authorname' => $names[(int) $record->userid] ?? '',
+            'sourceuserid' => (int) $record->userid,
+        ], $records), $outline);
     }
 
     /**
@@ -80,7 +127,7 @@ class datafield_source implements source_interface {
 
         $ids = [];
         foreach ($keys as $key) {
-            if (preg_match('/^df(\d+)$/', $key, $match)) {
+            if (preg_match('/^' . self::KEY . '(\d+)$/', $key, $match)) {
                 $ids[$key] = (int) $match[1];
             }
         }
@@ -162,7 +209,7 @@ class datafield_source implements source_interface {
 
     /**
      * Fetch the visible entries for this viewer, newest first and bounded, then
-     * restored to chronological order.
+     * restored to chronological order. The maps in them are not read here.
      *
      * @param object $source The resolved source.
      * @param int $userid The viewer.
@@ -179,7 +226,7 @@ class datafield_source implements source_interface {
             $params += $clause->params;
         }
 
-        $sql = "SELECT r.id, r.userid, c.content AS mapjson
+        $sql = "SELECT r.id, r.userid, c.id AS contentid
                   FROM {data_records} r
                   JOIN {data_content} c ON c.recordid = r.id AND c.fieldid = :fieldid
                  WHERE " . implode(' AND ', $where) . "
@@ -234,39 +281,5 @@ class datafield_source implements source_interface {
             'params' => $groupparams,
         ];
         return $clauses;
-    }
-
-    /**
-     * Turn entry records into gallery items, skipping anything that is not a map.
-     *
-     * @param array $records The entry records.
-     * @return array The gallery items.
-     */
-    protected function build_items(array $records): array {
-        // Author names in one query rather than one per record.
-        $usercache = \mod_vimigallery\local\comment_service::author_names(
-            array_map(fn($r) => (int) $r->userid, $records)
-        );
-
-        $items = [];
-        $sortorder = 0;
-        foreach ($records as $record) {
-            $profile = map_reader::profile($record->mapjson);
-            if ($profile === null) {
-                continue;
-            }
-
-            $item = new \stdClass();
-            $item->id = 'df' . $record->id;
-            $item->mapjson = $record->mapjson;
-            $item->profile = $profile;
-            $item->authorname = \core_text::substr($usercache[(int) $record->userid] ?? '', 0, 255);
-            $item->sourceuserid = (int) $record->userid;
-            $item->sortorder = $sortorder++;
-            $item->visible = 1;
-            $items[] = $item;
-        }
-
-        return $items;
     }
 }

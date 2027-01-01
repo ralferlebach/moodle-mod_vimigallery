@@ -43,6 +43,7 @@ require_once($CFG->dirroot . '/mod/quiz/locallib.php');
  * @covers     \mod_vimigallery\source\qtype_source
  * @covers     \mod_vimigallery\source\datafield_source
  * @covers     \mod_vimigallery\source\map_reader
+ * @covers     \mod_vimigallery\source\map_table
  */
 final class source_limit_test extends \advanced_testcase {
     /** @var string A map. */
@@ -641,5 +642,108 @@ final class source_limit_test extends \advanced_testcase {
         $this->assertSame(0, vimigallery_rebuild_items($id, $context));
         $this->assertSame(0, vimigallery_rebuild_items($id, $context));
         $this->assertCount(3, $this->stored($id));
+    }
+
+    /**
+     * Large maps from a database or an activity are read one at a time as well.
+     *
+     * One person can store many of them. If a page took them all, it would not come up for anybody.
+     *
+     * @dataProvider large_provider
+     * @param string $kind The source.
+     * @param string $table The table with the maps.
+     * @param string $field The field with the map.
+     */
+    public function test_large_maps_are_read_one_at_a_time(string $kind, string $table, string $field): void {
+        global $DB;
+        $settings = $this->prepare($kind);
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+            'course' => $this->course->id, 'freshness' => 'live',
+        ]);
+        $this->add($kind, 20, 1000);
+        $node = '[{"stableid":"n","label":"L","content":"' . str_repeat('y', 30000) . '"}]';
+        $whole = '{"profile":"mindmap","nodes":' . $node . '}';
+        $DB->set_field($table, $field, $whole, []);
+        $source = vimigallery_make_source($gallery);
+        $cm = get_fast_modinfo($this->course)->get_cm($gallery->cmid);
+        [$large, $rest, $outline] = $this->measure(fn() => (new output\gallery($cm))->get_outline(), 30000);
+        $this->assertCount(20, $outline);
+        $this->assertSame(1, $large);
+        $this->assertLessThan(60000, $rest);
+        $this->assertSame([$whole] + array_fill(0, 20, ''), array_column($outline, 'mapjson'));
+        $last = (string) end($outline)->id;
+        [$large, , $one] = $this->measure(fn() => (new output\gallery($cm))->get_item($last), 30000);
+        $this->assertSame([1, 'mindmap', $whole], [$large, $one->profile, $one->mapjson]);
+        $listed = $source->get_items();
+        foreach (['id', 'authorname', 'sourceuserid', 'sortorder'] as $what) {
+            $this->assertSame(array_column($listed, $what), array_column($source->get_outline(), $what));
+        }
+
+        // One that is damaged in the middle is in every list, and whoever opens it is told so. No copy is made of it.
+        $DB->set_field($table, $field, '{"profile":"mindmap","nodes":' . $node . '"}', []);
+        $this->assertSame(array_column($outline, 'id'), array_column($source->get_items(), 'id'));
+        $this->assertSame([true], array_unique(array_column($source->get_items(), 'damaged')));
+        try {
+            $source->get_item($last);
+            $this->fail('A damaged map was opened.');
+        } catch (\moodle_exception $damaged) {
+            $this->assertSame('error:invalidmapvalue', $damaged->errorcode);
+        }
+        $this->assertSame(0, vimigallery_rebuild_items((int) $gallery->id, \context_module::instance($gallery->cmid)));
+
+        // Nobody gets a map this way that is not in their list.
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'student'));
+        $mayread = $kind === 'datafield';
+        $this->assertCount($mayread ? 20 : 0, $source->get_outline());
+        if ($mayread) {
+            $DB->set_field('data', 'approval', 1, []);
+            $DB->set_field('data_records', 'approved', 0, ['id' => (int) substr($last, 2)]);
+            $this->assertCount(19, $source->get_outline());
+        }
+        foreach ([$last, "$last\n", 'df', 'vp', 'vp0', '1'] as $other) {
+            $this->assertNull($source->get_item($other));
+        }
+    }
+
+    /**
+     * Where the maps of these sources are.
+     *
+     * @return array
+     */
+    public static function large_provider(): array {
+        return [
+            'database' => ['datafield', 'data_content', 'content'],
+            'submissions' => ['submissions', 'vimipad_snapshot', 'snapshotjson'],
+        ];
+    }
+
+    /**
+     * Whoever arranges a gallery gets by without its maps, so that large ones do not keep a teacher from it.
+     */
+    public function test_arranging_reads_no_maps(): void {
+        global $DB, $PAGE;
+        $settings = $this->prepare('datafield');
+        $this->add('datafield', 3, 1000);
+        $gallery = $this->getDataGenerator()->create_module('vimigallery', $settings + [
+            'course' => $this->course->id, 'freshness' => 'static',
+        ]);
+        $DB->set_field('vimigallery_item', 'mapjson', str_repeat('y', 30000), ['galleryid' => $gallery->id]);
+        $PAGE->set_url('/mod/vimigallery/arrange.php', ['id' => $gallery->cmid]);
+        $cm = get_fast_modinfo($this->course)->get_cm($gallery->cmid);
+        $PAGE->set_cm($cm);
+        $ids = array_keys($DB->get_records('vimigallery_item', ['galleryid' => $gallery->id], 'sortorder', 'id'));
+        [$large, , $page] = $this->measure(function () use ($cm, $gallery, $ids): string {
+            local\curation::move((int) $gallery->id, $ids[0], local\curation::DOWN);
+            local\curation::set_order((int) $gallery->id, array_reverse($ids));
+            local\curation::normalise((int) $gallery->id);
+            ob_start();
+            (new output\arrange_page($cm, $gallery))->render();
+            return ob_get_clean();
+        }, 30000);
+        $this->assertSame(0, $large);
+        $this->assertSame(3, substr_count($page, 'data-itemid='));
+        $this->assertSame(array_reverse($ids), array_keys(
+            $DB->get_records('vimigallery_item', ['galleryid' => $gallery->id], 'sortorder', 'id')
+        ));
     }
 }

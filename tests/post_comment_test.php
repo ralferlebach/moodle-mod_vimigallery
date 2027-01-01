@@ -18,6 +18,7 @@ namespace mod_vimigallery;
 
 use core_external\external_api;
 use mod_vimigallery\external\post_comment;
+use mod_vimigallery\local\comment_service;
 
 /**
  * Tests for commenting through the web service, and for the completion it drives.
@@ -26,6 +27,7 @@ use mod_vimigallery\external\post_comment;
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\external\post_comment
+ * @covers     \mod_vimigallery\local\comment_service
  * @covers     \mod_vimigallery\completion\custom_completion
  */
 final class post_comment_test extends \advanced_testcase {
@@ -164,5 +166,64 @@ final class post_comment_test extends \advanced_testcase {
         $this->assertSame(COMPLETION_INCOMPLETE, $state());
         post_comment::execute((int) $cm->id, $ids[1], 'Two');
         $this->assertSame(COMPLETION_COMPLETE, $state());
+    }
+
+    /**
+     * One person can write much, but not so much that the page becomes too large for everybody.
+     */
+    public function test_one_person_has_a_limit(): void {
+        global $DB;
+        [$course, $cm, $ids] = $this->prepare();
+        $gen = $this->getDataGenerator();
+        [$one, $other] = [$gen->create_and_enrol($course, 'student'), $gen->create_and_enrol($course, 'student')];
+        $post = fn(string $text, int $map = 0): array => post_comment::execute((int) $cm->id, $ids[$map], $text);
+        $refused = function (string $text) use ($post): void {
+            try {
+                $post($text, 1);
+                $this->fail('The comment went through.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error:commentlimit', $e->errorcode);
+            }
+        };
+
+        // By length, counted in characters and over all maps of the gallery.
+        $this->setUser($one);
+        $long = str_repeat("\u{1F600}", comment_service::MAX_LENGTH);
+        for ($i = 0; $i < comment_service::MAX_CHARACTERS / comment_service::MAX_LENGTH - 1; $i++) {
+            $post($long);
+        }
+        $post(mb_substr($long, 1));
+        $refused('ab');
+        $post('a', 1);
+        $refused('a');
+
+        // By number. What others have written does not count.
+        $this->setUser($other);
+        $row = [
+            'galleryid' => $cm->instance, 'itemid' => $ids[0], 'userid' => $other->id, 'content' => 'x', 'format' => FORMAT_PLAIN,
+        ];
+        $DB->insert_records('vimigallery_comment', array_fill(0, comment_service::MAX_COMMENTS - 1, (object) $row));
+        $post('The last one');
+        $refused('x');
+        $DB->delete_records('vimigallery_comment', ['userid' => $one->id]);
+        $this->setUser($one);
+        $post('Again');
+    }
+
+    /**
+     * Comments on a map that is not shown are not read for the page.
+     */
+    public function test_comments_on_hidden_maps_are_not_read(): void {
+        global $DB, $PAGE;
+        [$course, $cm, $ids] = $this->prepare();
+        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'student'));
+        post_comment::execute((int) $cm->id, $ids[0], 'About the cat');
+        post_comment::execute((int) $cm->id, $ids[1], 'About the dog');
+        $DB->set_field('vimigallery_item', 'visible', 0, ['id' => $ids[1]]);
+        $this->assertSame([$ids[0]], array_keys(comment_service::get_for_items([$ids[0]])));
+        $PAGE->set_url('/mod/vimigallery/view.php', ['id' => $cm->id]);
+        $page = $PAGE->get_renderer('mod_vimigallery')->render(new \mod_vimigallery\output\gallery(\cm_info::create($cm)));
+        $this->assertStringContainsString('About the cat', $page);
+        $this->assertStringNotContainsString('About the dog', $page);
     }
 }

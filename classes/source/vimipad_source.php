@@ -124,6 +124,7 @@ class vimipad_source implements single_item_source {
      * @param string $itemid The item id.
      * @param int|null $userid The viewer, or null for the current user.
      * @return \stdClass|null The item, or null if the viewer may not see it.
+     * @throws \moodle_exception If the map is damaged.
      */
     public function get_item(string $itemid, ?int $userid = null): ?\stdClass {
         global $USER;
@@ -132,12 +133,18 @@ class vimipad_source implements single_item_source {
         if ($this->mode === self::MODE_WORKING && $this->visible_cm($userid) !== null) {
             return $this->working_items($userid, $itemid, true)[0] ?? null;
         }
-        foreach ($this->get_outline($userid) as $item) {
-            if ((string) $item->id === $itemid) {
-                return $item;
-            }
+        if ($this->mode === self::MODE_REFERENCE) {
+            return array_column($this->get_items($userid), null, 'id')[$itemid] ?? null;
         }
-        return null;
+        if (!preg_match('/^vp(\d+)$/D', $itemid, $match) || $this->visible_cm($userid) === null) {
+            return null;
+        }
+        // The same list as for everybody's overview, with this one map.
+        $rows = array_filter(
+            \mod_vimipad\api\submissions::visible($this->cmid, $userid, self::MAX_ITEMS, [(int) $match[1]]),
+            static fn(\stdClass $row): bool => $row->mapjson !== null
+        );
+        return map_reader::whole($this->as_items($this->as_entries($rows, true))[0] ?? null);
     }
 
     /**
@@ -288,11 +295,15 @@ class vimipad_source implements single_item_source {
      * later show what is hidden there.
      *
      * @param int $userid The viewer.
-     * @param bool $outline Leave out the contributors.
+     * @param bool $outline Leave out the contributors and all maps but the first.
      * @return array The gallery items.
      */
     protected function submission_items(int $userid, bool $outline = false): array {
-        $rows = \mod_vimipad\api\submissions::visible($this->cmid, $userid, self::MAX_ITEMS);
+        $rows = \mod_vimipad\api\submissions::visible($this->cmid, $userid, self::MAX_ITEMS, $outline ? [] : null);
+        if ($outline && $rows !== []) {
+            $first = \mod_vimipad\api\submissions::visible($this->cmid, $userid, self::MAX_ITEMS, [$rows[0]->id]);
+            $rows[0]->mapjson = array_column($first, 'mapjson', 'id')[$rows[0]->id] ?? null;
+        }
         return $this->as_items($this->as_entries($rows, $outline));
     }
 
@@ -314,7 +325,9 @@ class vimipad_source implements single_item_source {
         foreach ($rows as $row) {
             $groupid = (int) $row->groupid;
             $entries[] = (object) [
-                'mapjson' => $row->mapjson,
+                'mapjson' => (string) $row->mapjson,
+                // Without the map, its form is a guess until somebody turns to it.
+                'profile' => $row->mapjson === null ? $row->profile : null,
                 'authorname' => $groupid > 0
                     ? ($groupnames[$groupid] ?? get_string('groupdeleted', 'mod_vimipad'))
                     : ($names[(int) $row->userid] ?? ''),
@@ -360,20 +373,24 @@ class vimipad_source implements single_item_source {
         $sortorder = 0;
         foreach ($entries as $entry) {
             if (isset($entry->profile)) {
-                // A current map, which its activity put together a moment ago or will
-                // put together when it is asked for.
+                // A current map, which its activity put together a moment ago, or one that
+                // is read when it is asked for.
                 $profile = $entry->profile;
             } else {
                 $profile = map_reader::profile($entry->mapjson);
-                if ($profile === null) {
+                if ($profile === null && !isset($entry->originkey)) {
+                    // There is no model solution.
                     continue;
                 }
             }
 
             $item = new \stdClass();
             $item->id = $entry->originkey ?? ('vp' . $sortorder);
-            $item->mapjson = $entry->mapjson;
-            $item->profile = $profile;
+            // A damaged submission is listed as such, because the overview cannot know it.
+            $item->damaged = $profile === null;
+            $item->fault = $item->damaged ? map_reader::fault($entry->mapjson) : '';
+            $item->mapjson = $item->damaged ? '' : $entry->mapjson;
+            $item->profile = $profile ?? map_reader::DEFAULT_PROFILE;
             $item->authorname = \core_text::substr($entry->authorname, 0, 255);
             $item->sortorder = $sortorder++;
             $item->visible = 1;

@@ -55,6 +55,7 @@ $string['displaymode_page'] = 'En una página aparte (enlace y descripción)';
 $string['emptycomment'] = 'El comentario está vacío.';
 $string['enablecompare'] = 'Activar la comparación en paralelo';
 $string['enablecompare_help'] = 'Cuando está activado, una vista «Comparar» permite a los usuarios colocar dos mapas en paralelo y ver cuánto se parecen.';
+$string['error:commentlimit'] = 'Su comentario no se ha guardado. En esta galería ya ha escrito el número máximo de comentarios permitido por persona.';
 $string['error:nomapfiles'] = 'Estos archivos no se pueden mostrar porque son demasiado grandes o no contienen un mapa de ViMi Pad: {$a}';
 $string['error:viewneedspage'] = 'Una galería en la página del curso nunca se abre. Elige otra condición de finalización o muestra la galería en una página aparte.';
 $string['error:workingonlyvimipad'] = 'Los mapas, en su estado actual, solo pueden mostrarse desde una actividad de ViMi Pad. Para un cuestionario, elija entre soluciones modelo o las entregas enviadas por los alumnos.';

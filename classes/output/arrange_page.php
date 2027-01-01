@@ -128,7 +128,13 @@ class arrange_page {
         }
 
         $page = new gallery($this->cm);
-        $items = array_values($DB->get_records('vimigallery_item', ['galleryid' => $this->gallery->id], 'sortorder ASC, id ASC'));
+        // Without the maps themselves, which can be large.
+        $items = array_values($DB->get_records(
+            'vimigallery_item',
+            ['galleryid' => $this->gallery->id],
+            'sortorder ASC, id ASC',
+            'id, visible, profile, authorname, sourcekey, questionslot, questionversion'
+        ));
 
         if (empty($items)) {
             echo html_writer::div(get_string('nomaps', 'mod_vimigallery'), 'text-muted');

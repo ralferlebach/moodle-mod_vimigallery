@@ -51,7 +51,7 @@ class renderer extends plugin_renderer_base {
 
         // All comments for the page in two queries, rather than two per slide.
         $allcomments = $gallery->allow_comments()
-            ? \mod_vimigallery\local\comment_service::get_for_gallery((int) $gallery->instance->id)
+            ? \mod_vimigallery\local\comment_service::get_for_items(array_filter(array_column($items, 'id'), 'is_numeric'))
             : [];
 
         $rootid = 'vimigallery_' . $gallery->instance->id;

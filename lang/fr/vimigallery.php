@@ -55,6 +55,7 @@ $string['displaymode_page'] = 'Sur une page séparée (lien et description)';
 $string['emptycomment'] = 'Le commentaire est vide.';
 $string['enablecompare'] = 'Activer la comparaison côte à côte';
 $string['enablecompare_help'] = 'Lorsque cette option est activée, une vue « Comparer » permet aux utilisateurs de placer deux cartes côte à côte et de voir leur degré de similarité.';
+$string['error:commentlimit'] = 'Votre commentaire n’a pas été enregistré. Dans cette galerie, vous avez déjà rédigé le nombre maximal de commentaires autorisé par personne.';
 $string['error:nomapfiles'] = 'Ces fichiers ne peuvent pas être affichés car ils sont trop volumineux ou ne contiennent pas de carte ViMi Pad : {$a}';
 $string['error:viewneedspage'] = 'Une galerie sur la page du cours ne s\'ouvre jamais. Choisissez une autre condition d\'achèvement ou affichez la galerie sur une page distincte.';
 $string['error:workingonlyvimipad'] = 'Les cartes, dans leur état actuel, ne peuvent être affichées qu’à partir d’une activité ViMi Pad. Pour un quiz, choisissez des solutions types ou les soumissions des apprenants.';

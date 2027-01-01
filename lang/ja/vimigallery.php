@@ -55,6 +55,7 @@ $string['displaymode_page'] = '別ページ（リンクと説明）';
 $string['emptycomment'] = 'コメントが空です。';
 $string['enablecompare'] = '横並び比較を有効にする';
 $string['enablecompare_help'] = '有効にすると、「比較」ビューで 2 つのマップを横並びに配置し、どの程度似ているかを確認できます。';
+$string['error:commentlimit'] = 'このギャラリーはあなたのコメントを保存しませんでした。このギャラリーへのコメント投稿数は、1人あたりの上限に達しています。';
 $string['error:nomapfiles'] = 'これらのファイルは、サイズが大きすぎるか、ViMi Padのマップが含まれていないため、表示できません：{$a}';
 $string['error:viewneedspage'] = 'コースページ上のギャラリーは決して開かれません。別の完了条件を選択するか、ギャラリーを別のページに表示してください。';
 $string['error:workingonlyvimipad'] = '現時点では、コンセプトマップはViMi Padのアクティビティからのみ表示可能です。クイズでは、模範解答または学習者の提出物を選択してください。';

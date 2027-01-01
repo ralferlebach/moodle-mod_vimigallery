@@ -55,6 +55,7 @@ $string['displaymode_page'] = '별도 페이지에 표시(링크와 설명)';
 $string['emptycomment'] = '댓글이 비어 있습니다.';
 $string['enablecompare'] = '나란히 비교 활성화';
 $string['enablecompare_help'] = '활성화하면 「비교」 보기에서 두 맵을 나란히 놓고 얼마나 비슷한지 확인할 수 있습니다.';
+$string['error:commentlimit'] = '귀하의 댓글이 저장되지 않았습니다. 이 갤러리에서는 한 사람이 작성할 수 있는 최대 댓글 수에 이미 도달했습니다.';
 $string['error:nomapfiles'] = '다음 파일들은 용량이 너무 크거나 ViMi Pad 맵이 포함되어 있지 않아 표시할 수 없습니다: {$a}';
 $string['error:viewneedspage'] = '코스 페이지에 있는 갤러리는 절대 열리지 않습니다. 다른 완료 조건을 선택하거나, 갤러리를 별도의 페이지에 표시하십시오.';
 $string['error:workingonlyvimipad'] = '현재 상태의 맵은 ViMi Pad 활동에서만 표시할 수 있습니다. 퀴즈의 경우, 모범 답안이나 학습자의 제출물을 선택하십시오.';

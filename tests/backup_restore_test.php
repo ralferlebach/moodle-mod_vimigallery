@@ -371,4 +371,29 @@ final class backup_restore_test extends \advanced_testcase {
             $this->assertSame("About $kind", $DB->get_field('vimigallery_comment', 'content', ['itemid' => $item->id]));
         }
     }
+
+    /**
+     * A restored copy is found again by the person whose map it is, also after they have left the course.
+     *
+     * Only the copy itself says so then. The backup has to take the person along for its sake.
+     */
+    public function test_restored_copies_belong_to_somebody(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $gone = $gen->create_user(['firstname' => 'Anna', 'lastname' => 'Left']);
+        $gallery = $gen->create_module('vimigallery', ['course' => $course->id]);
+        $DB->insert_record('vimigallery_item', (object) [
+            'galleryid' => $gallery->id, 'sortorder' => 0, 'visible' => 1, 'sourcetype' => 'qtype', 'profile' => 'conceptmap',
+            'mapjson' => '{"nodes":[]}', 'authorname' => 'Anna Left', 'sourceuserid' => $gone->id, 'sourcekey' => 'qa1_1',
+            'learnerwork' => 1, 'timecreated' => 1,
+        ]);
+        $new = $DB->get_record('vimigallery', ['course' => $this->roundtrip($course)], '*', MUST_EXIST);
+        $this->assertEquals($gone->id, $DB->get_field('vimigallery_item', 'sourceuserid', ['galleryid' => $new->id]));
+        $context = \context_module::instance(get_coursemodule_from_instance('vimigallery', $new->id)->id);
+        $found = privacy\provider::get_contexts_for_userid((int) $gone->id)->get_contextids();
+        $this->assertContainsEquals($context->id, $found);
+    }
 }

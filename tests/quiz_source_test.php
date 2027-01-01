@@ -33,6 +33,7 @@ require_once($CFG->dirroot . '/mod/quiz/locallib.php');
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_vimigallery\source\qtype_source
+ * @covers     \mod_vimigallery\source\map_table
  * @covers     \mod_vimigallery\output\compare
  * @covers     \mod_vimigallery\output\gallery
  * @covers     \mod_vimigallery\output\renderer

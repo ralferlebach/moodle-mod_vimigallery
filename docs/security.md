@@ -36,14 +36,22 @@ Likely threats, and what stands against them
 | Script in a label, name or comment | escaped output, `textContent` in the scripts | `classes/output/`, `amd/src/` | `pages_test`, stories S1, S3, C1 |
 | A foreign page makes a teacher change something | POST and session key | `arrange.php` | `pages_test` |
 | Two people arrange or refresh at once | one lock per gallery, one transaction | `lib.php` | `source_limit_test`, `curation_test`, `pages_test` |
-| Very large sources | at most 200 maps on a page, only one is read at a time | `source_interface::MAX_ITEMS` | `source_limit_test` |
-| Personal data left behind | copies carry the id of the learner; privacy provider and reset delete them | `classes/privacy/` | `privacy_test` |
+| Very large sources | at most 200 maps on a page, only one is read at a time, whatever the source | `source_interface::MAX_ITEMS`, `map_table` | `source_limit_test` |
+| Very many or long comments | a limit for each person in a gallery, and comments on hidden maps are not read | `classes/local/comment_service.php` | `post_comment_test` |
+| Two large maps to compare | mod_vimipad compares each pair of labels once | `classes/output/compare.php` | `scorer_test` there |
+| Personal data left behind | copies carry the id of the learner, also through a backup; privacy provider and reset delete them | `classes/privacy/`, `backup/` | `privacy_test`, `backup_restore_test` |
 
 Principles are those of mod_vimipad: one place decides, deny by default, least rights, check late. The plugin uses
 no cryptography; SHA-1 only tells whether two files or copies are the same. How all this is checked is in CONTRIBUTING.md.
 
 Remaining risks
 ---------------
+
+Comparing two maps of the largest size allowed, 1000 concepts each, takes the server some seconds. The comparison is off by default.
+
+Many people who agree to do so can still make a page large with comments. The comments of a gallery can be switched off.
+
+When a teacher makes or refreshes copies, all maps of the source are read at once.
 
 A gallery reads tables of the quiz and the database activity. If Moodle changes them, a gallery can become empty. The tests on all
 supported Moodle versions would show that before a release.

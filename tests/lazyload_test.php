@@ -206,4 +206,21 @@ final class lazyload_test extends \advanced_testcase {
         }
         $this->assertLessThan(60, max(array_merge(...array_values($reads))), json_encode($reads));
     }
+
+    /**
+     * A number that no map can have is refused like any other, however long it is.
+     */
+    public function test_impossible_numbers_are_refused(): void {
+        $this->resetAfterTest();
+        [$course, $cm, $ids] = $this->make();
+        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'student'));
+        foreach (['0', '-1', str_repeat('9', 18), str_repeat('9', 19), str_repeat('9', 40), "0x$ids[0]", 'qa1_1', ''] as $number) {
+            try {
+                get_item::execute($cm->id, $number);
+                $this->fail("A map came for '$number'.");
+            } catch (\moodle_exception $refused) {
+                $this->assertSame('invaliditem', $refused->errorcode, $number);
+            }
+        }
+    }
 }

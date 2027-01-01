@@ -103,11 +103,7 @@ class qtype_source implements single_item_source {
      * @throws \moodle_exception If the map is damaged.
      */
     public function get_item(string $itemid, ?int $userid = null): ?\stdClass {
-        $item = $this->collect($userid, $itemid)[0] ?? null;
-        if ($item !== null && $item->damaged) {
-            throw new \moodle_exception('error:invalidmapvalue', 'mod_vimipad', '', $item->fault);
-        }
-        return $item;
+        return map_reader::whole($this->collect($userid, $itemid)[0] ?? null);
     }
 
     /**
@@ -345,11 +341,11 @@ class qtype_source implements single_item_source {
             'questionid, id'
         );
         // A model solution is the teacher's work, never a learner's, so it names nobody.
-        return $this->items('qtype_vimipad_options', 'referencemap', array_map(static function (\stdClass $question) use ($ids) {
+        foreach ($questions as $question) {
             $question->mapid = (int) ($ids[$question->questionid]->id ?? 0);
             $question->authorname = '';
-            return $question;
-        }, $questions), $outline);
+        }
+        return map_table::items('qtype_vimipad_options', 'referencemap', $questions, $outline);
     }
 
     /**
@@ -425,7 +421,7 @@ class qtype_source implements single_item_source {
             }
         }
 
-        return $this->items('question_attempt_step_data', 'value', $entries, $outline);
+        return map_table::items('question_attempt_step_data', 'value', $entries, $outline);
     }
 
     /**
@@ -562,77 +558,5 @@ class qtype_source implements single_item_source {
             }
         }
         return $answers;
-    }
-
-    /**
-     * The items for these entries, without those that hold no map.
-     *
-     * Every way to a map lists the same ones: those that begin and end like a map. Whether one is
-     * whole shows only when it is read. A damaged one is not left out, because the overview does
-     * not read it. It is marked as damaged, or whoever opens it is told so.
-     *
-     * @param string $table The table with the maps.
-     * @param string $field The field with the map.
-     * @param \stdClass[] $entries Objects with mapid (the record in this table), authorname, originkey, questionslot,
-     *     questionversion and for a submission sourceuserid.
-     * @param bool $outline Read and return only the first map, the others get an empty mapjson.
-     * @return \stdClass[] The items in order. The profile of one without its map is a guess.
-     */
-    private function items(string $table, string $field, array $entries, bool $outline): array {
-        global $DB;
-
-        $glances = $this->glances($table, $field, array_values(array_unique(array_column($entries, 'mapid'))));
-        $entries = array_values(array_filter($entries, static fn(\stdClass $entry): bool => isset($glances[$entry->mapid])));
-        $ids = array_values(array_unique(array_column($outline ? array_slice($entries, 0, 1) : $entries, 'mapid')));
-        $maps = $ids === [] ? [] : $DB->get_records_list($table, 'id', $ids, '', "id, $field AS mapjson");
-
-        $items = [];
-        foreach ($entries as $entry) {
-            $read = isset($maps[$entry->mapid]);
-            $mapjson = (string) ($maps[$entry->mapid]->mapjson ?? '');
-            $profile = $read ? map_reader::profile($mapjson) : $glances[$entry->mapid];
-            $items[] = (object) [
-                // A stable id derived from the attempt and slot, so a lazy fetch
-                // always returns the same submission it was rendered from.
-                'id' => $entry->originkey,
-                'mapjson' => $profile === null ? '' : $mapjson,
-                'damaged' => $profile === null,
-                'fault' => $profile !== null ? '' : (strlen($mapjson) > \mod_vimipad\api\value::MAX_BYTES ? 'toolarge' : 'notjson'),
-                'profile' => $profile ?? $glances[$entry->mapid],
-                'authorname' => \core_text::substr($entry->authorname, 0, 255),
-                'sortorder' => count($items),
-                'visible' => 1,
-                // Provenance must survive: without it the privacy API
-                // cannot find, export or remove a learner's materialised answer.
-                'sourceuserid' => $entry->sourceuserid ?? null,
-                'questionslot' => $entry->questionslot,
-                'questionversion' => $entry->questionversion,
-            ];
-        }
-        return $items;
-    }
-
-    /**
-     * Which of these records look like a map, told from how they begin and end.
-     *
-     * @param string $table The table with the maps.
-     * @param string $field The field with the map.
-     * @param int[] $ids The records.
-     * @return array<int,string> By record the profile as far as it shows there, see {@see map_reader::glance()}.
-     */
-    private function glances(string $table, string $field, array $ids): array {
-        global $DB;
-
-        if ($ids === []) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($ids);
-        $rows = $DB->get_records_select($table, "id $insql", $params, '', 'id, '
-            . $DB->sql_substr($field, 1, map_reader::HEAD_LENGTH) . ' AS head, '
-            . $DB->sql_substr($field, $DB->sql_length($field), 1) . ' AS tail');
-        return array_filter(
-            array_map(static fn(\stdClass $row): ?string => map_reader::glance((string) $row->head, (string) $row->tail), $rows),
-            'is_string'
-        );
     }
 }

@@ -55,6 +55,7 @@ $string['displaymode_page'] = 'På en separat side (link og beskrivelse)';
 $string['emptycomment'] = 'Kommentaren er tom.';
 $string['enablecompare'] = 'Aktivér sammenligning side om side';
 $string['enablecompare_help'] = 'Når dette er aktiveret, lader en "Sammenlign"-visning brugerne placere to kort side om side og se, hvor ens de er.';
+$string['error:commentlimit'] = 'Galleriet har ikke gemt din kommentar. Du har allerede skrevet så mange kommentarer her, som der er plads til for én person.';
 $string['error:nomapfiles'] = 'Disse filer kan ikke vises, fordi de er for store eller ikke indeholder et ViMi Pad-kort: {$a}';
 $string['error:viewneedspage'] = 'Et galleri på kursussiden åbnes aldrig. Vælg en anden betingelse for gennemførelse, eller vis galleriet på en separat side.';
 $string['error:workingonlyvimipad'] = 'Kortene kan i deres nuværende tilstand kun vises fra en ViMi Pad-aktivitet. Til en quiz skal du vælge modeløsninger eller de studerendes indsendelser.';

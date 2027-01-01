@@ -49,7 +49,8 @@ class curation {
             $items = array_values($DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             ));
 
             $index = null;
@@ -111,7 +112,8 @@ class curation {
             $items = array_values($DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             ));
             return self::write_order($items);
         });
@@ -134,7 +136,8 @@ class curation {
             $existing = $DB->get_records(
                 'vimigallery_item',
                 ['galleryid' => $galleryid],
-                'sortorder ASC, id ASC'
+                'sortorder ASC, id ASC',
+                'id, sortorder'
             );
             $ordered = [];
             foreach ($itemids as $id) {

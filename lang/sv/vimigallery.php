@@ -55,6 +55,7 @@ $string['displaymode_page'] = 'På en separat sida (länk och beskrivning)';
 $string['emptycomment'] = 'Kommentaren är tom.';
 $string['enablecompare'] = 'Aktivera jämförelse sida vid sida';
 $string['enablecompare_help'] = 'När detta är aktiverat låter en "Jämför"-vy användare placera två kartor sida vid sida och se hur lika de är.';
+$string['error:commentlimit'] = 'Galleriet har inte sparat din kommentar. Du har redan skrivit så många kommentarer här som är tillåtet för en person.';
 $string['error:nomapfiles'] = 'Dessa filer kan inte visas eftersom de är för stora eller inte innehåller någon ViMi Pad-karta: {$a}';
 $string['error:viewneedspage'] = 'Ett galleri på kurssidan öppnas aldrig. Välj ett annat villkor för att slutföra aktiviteten, eller visa galleriet på en separat sida.';
 $string['error:workingonlyvimipad'] = 'Kartor i sitt nuvarande skick kan endast visas från en ViMi Pad-aktivitet. För ett quiz väljer du modellösningar eller deltagarnas inlämningar.';

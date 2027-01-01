@@ -61,6 +61,30 @@ final class map_reader {
     }
 
     /**
+     * Why a text for which {@see map_reader::profile()} finds none is no map.
+     *
+     * @param string $json The text.
+     * @return string What mod_vimipad calls it.
+     */
+    public static function fault(string $json): string {
+        return strlen($json) > value::MAX_BYTES ? 'toolarge' : 'notjson';
+    }
+
+    /**
+     * An item for somebody who opens it.
+     *
+     * @param \stdClass|null $item The item, or null if there is none.
+     * @return \stdClass|null The same.
+     * @throws \moodle_exception If its map is damaged.
+     */
+    public static function whole(?\stdClass $item): ?\stdClass {
+        if (!empty($item->damaged)) {
+            throw new \moodle_exception('error:invalidmapvalue', 'mod_vimipad', '', $item->fault);
+        }
+        return $item;
+    }
+
+    /**
      * What can be told of a text from its two ends, without reading all of it.
      *
      * @param string $head Its first {@see map_reader::HEAD_LENGTH} characters.
