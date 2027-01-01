@@ -38,6 +38,7 @@ return new class extends phpunit_coverage_info {
     /** @var array The files to include, relative to the plugin. */
     protected $includelistfiles = [
         'arrange.php',
+        'comments.php',
         'compare.php',
         'index.php',
         'mod_form.php',

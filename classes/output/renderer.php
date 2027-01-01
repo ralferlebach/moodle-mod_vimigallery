@@ -49,7 +49,7 @@ class renderer extends plugin_renderer_base {
 
         $this->preload_editor_strings();
 
-        // All comments for the page in two queries, rather than two per slide.
+        // The comments for the page in a few queries, rather than some per slide.
         $allcomments = $gallery->allow_comments()
             ? \mod_vimigallery\local\comment_service::get_for_items(array_filter(array_column($items, 'id'), 'is_numeric'))
             : [];
@@ -173,7 +173,7 @@ class renderer extends plugin_renderer_base {
         // Comments belong to materialised items (numeric ids); live sources have
         // synthetic ids and are not commentable.
         if ($gallery->allow_comments() && is_numeric($item->id)) {
-            $slidebody .= $this->render_comments($gallery, (int) $item->id, $allcomments[(int) $item->id] ?? []);
+            $slidebody .= $this->render_comments($gallery, (int) $item->id, $allcomments[(int) $item->id] ?? null);
         }
 
         // Only the first slide is visible initially; the rest are mounted lazily.
@@ -224,22 +224,19 @@ class renderer extends plugin_renderer_base {
      *
      * @param gallery $gallery The gallery renderable.
      * @param int $itemid The materialised item id.
-     * @param array $comments The already-loaded comments for this item.
+     * @param \stdClass|null $loaded The comments that were read for this map and how many there are, or null for none.
      * @return string The comments HTML.
      */
-    protected function render_comments(gallery $gallery, int $itemid, array $comments): string {
-
-        $list = '';
-        foreach ($comments as $comment) {
-            $meta = html_writer::tag(
-                'span',
-                s($comment->authorname) . ' · ' . userdate($comment->timecreated),
-                ['class' => 'vimigallery-comment-meta text-muted small']
-            );
-            $body = html_writer::tag('div', nl2br(s($comment->content)), ['class' => 'vimigallery-comment-body']);
-            $list .= html_writer::tag('li', $meta . $body, ['class' => 'vimigallery-comment']);
+    protected function render_comments(gallery $gallery, int $itemid, ?\stdClass $loaded): string {
+        $comments = $loaded->comments ?? [];
+        $more = '';
+        if ($loaded !== null && $loaded->total > count($comments)) {
+            $more = html_writer::div(html_writer::link(
+                new \moodle_url('/mod/vimigallery/comments.php', ['id' => $gallery->cmid(), 'item' => $itemid]),
+                get_string('allcomments', 'mod_vimigallery', $loaded->total)
+            ), 'vimigallery-comments-more mb-2');
         }
-        $listhtml = html_writer::tag('ul', $list, [
+        $listhtml = html_writer::tag('ul', $this->comment_items($comments), [
             'class' => 'vimigallery-comments list-unstyled',
             'data-comments-for' => $itemid,
             'aria-live' => 'polite',
@@ -263,9 +260,56 @@ class renderer extends plugin_renderer_base {
 
         return html_writer::div(
             html_writer::tag('h5', get_string('comments', 'mod_vimigallery'), ['class' => 'mt-3 h6'])
-            . $listhtml . $form,
+            . $more . $listhtml . $form,
             'vimigallery-comment-section'
         );
+    }
+
+    /**
+     * Render comments as the items of a list.
+     *
+     * @param \stdClass[] $comments The comments.
+     * @return string The items.
+     */
+    private function comment_items(array $comments): string {
+        $list = '';
+        foreach ($comments as $comment) {
+            $meta = html_writer::tag(
+                'span',
+                s($comment->authorname) . ' · ' . userdate($comment->timecreated),
+                ['class' => 'vimigallery-comment-meta text-muted small']
+            );
+            $body = html_writer::tag('div', nl2br(s($comment->content)), ['class' => 'vimigallery-comment-body']);
+            $list .= html_writer::tag('li', $meta . $body, ['class' => 'vimigallery-comment']);
+        }
+        return $list;
+    }
+
+    /**
+     * Render all comments on one map, a page at a time.
+     *
+     * @param \stdClass $item The map, as the gallery shows it to this viewer.
+     * @param int $page The page, counting from 0.
+     * @param \moodle_url $url The address of this page.
+     * @return string HTML.
+     */
+    public function comment_page(\stdClass $item, int $page, \moodle_url $url): string {
+        global $DB;
+
+        $perpage = \mod_vimigallery\local\comment_service::PER_MAP;
+        $total = $DB->count_records('vimigallery_comment', ['itemid' => $item->id]);
+        // Comments may have gone since somebody took the address.
+        $page = max(0, min($page, (int) ceil($total / $perpage) - 1));
+        $about = implode(' · ', array_filter([(string) $item->authorname, gallery::question_label($item)]));
+        $bar = $this->output->render(new \core\output\paging_bar($total, $page, $perpage, $url));
+        return ($about === '' ? '' : html_writer::tag('p', s($about), ['class' => 'text-muted']))
+            . $bar
+            . html_writer::tag(
+                'ul',
+                $this->comment_items(\mod_vimigallery\local\comment_service::get_page((int) $item->id, $page)),
+                ['class' => 'vimigallery-comments list-unstyled']
+            )
+            . $bar;
     }
 
     /**

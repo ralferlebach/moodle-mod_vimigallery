@@ -14,7 +14,7 @@ The parts
 
 | Part | Where | Task |
 |---|---|---|
-| Pages | `view.php`, `compare.php`, `arrange.php`, `classes/output/` | print, process the forms for arranging |
+| Pages | `view.php`, `compare.php`, `comments.php`, `arrange.php`, `classes/output/` | print, process the forms for arranging |
 | On the course page | `lib.php`, `vimigallery_cm_info_view()` | the album as part of the course, only for people who may open it |
 | Sources | `classes/source/` | read maps from ViMi Pad, from quiz answers and model solutions, and from database fields |
 | Copies | `lib.php`, `vimigallery_write_items()` | what a gallery with stored copies keeps, by the identity of the original |

@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Lägg till kommentar';
+$string['allcomments'] = 'Visa alla {$a} kommentarer';
 $string['allowcomments'] = 'Tillåt kommentarer på kartor';
 $string['allowcomments_help'] = 'När detta är aktiverat kan deltagare med kommentarsrättigheten kommentera varje karta i galleriet.';
 $string['arrange'] = 'Ordna kartor';

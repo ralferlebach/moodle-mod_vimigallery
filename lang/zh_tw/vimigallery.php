@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = '新增評論';
+$string['allcomments'] = '顯示所有 {$a} 則評論';
 $string['allowcomments'] = '允許對圖進行評論';
 $string['allowcomments_help'] = '啟用後，具有評論權限的學員可以對畫廊中的每張圖進行評論。';
 $string['arrange'] = '排列圖';

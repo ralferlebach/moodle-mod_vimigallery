@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Ajouter un commentaire';
+$string['allcomments'] = 'Afficher tous les {$a} commentaires';
 $string['allowcomments'] = 'Autoriser les commentaires sur les cartes';
 $string['allowcomments_help'] = 'Lorsque cette option est activée, les apprenants disposant du droit de commenter peuvent commenter chaque carte de la galerie.';
 $string['arrange'] = 'Organiser les cartes';

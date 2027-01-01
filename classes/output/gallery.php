@@ -183,6 +183,26 @@ class gallery implements renderable {
     }
 
     /**
+     * One visible stored map by its number, without the map itself.
+     *
+     * Comments belong to these. What is read live from a source has none.
+     *
+     * @param int $itemid The number.
+     * @param int|null $userid The viewer, or null for the current user.
+     * @return \stdClass|null The item, or null if this viewer cannot see it.
+     */
+    public function get_stored(int $itemid, ?int $userid = null): ?\stdClass {
+        global $DB;
+
+        $item = $DB->get_record(
+            'vimigallery_item',
+            ['id' => $itemid, 'galleryid' => $this->instance->id, 'visible' => 1],
+            'id, authorname, sourcekey, questionslot, questionversion'
+        );
+        return $item && $this->may_open($item, $userid) ? $this->presentable($item) : null;
+    }
+
+    /**
      * One visible item by its id.
      *
      * @param string $itemid The item id.

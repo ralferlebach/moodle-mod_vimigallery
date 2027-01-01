@@ -2,6 +2,17 @@
 
 
 
+## 1.2.0-dev, build 2027010100
+
+Needs mod_vimipad 2027010100. A state for development, not for real use.
+
+### Added
+- A page with all comments on a map, 50 at a time. The album leads to it where it does not show all of them. (#26)
+
+### Fixed
+- Comments from before the limits of build 2026123102 no longer make a page too large, and neither do those from a backup. None of them is
+  deleted. The album reads the latest 50 comments on each map and 500,000 characters altogether. (#26)
+
 ## 1.2.0-dev, build 2026123102
 
 Needs mod_vimipad 2026123102. A state for development, not for real use.

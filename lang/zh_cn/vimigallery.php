@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = '添加评论';
+$string['allcomments'] = '显示所有 {$a} 条评论';
 $string['allowcomments'] = '允许对图进行评论';
 $string['allowcomments_help'] = '启用后，具有评论权限的学员可以对画廊中的每张图进行评论。';
 $string['arrange'] = '排列图';

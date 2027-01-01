@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Aggiungi commento';
+$string['allcomments'] = 'Mostra tutti i {$a} commenti';
 $string['allowcomments'] = 'Consenti commenti sulle mappe';
 $string['allowcomments_help'] = 'Quando è attivo, gli studenti con il permesso di commento possono commentare ogni mappa della galleria.';
 $string['arrange'] = 'Disponi mappe';

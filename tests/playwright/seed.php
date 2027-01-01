@@ -129,7 +129,7 @@ foreach ([['Water cycle', 'a'], ['Food web', 'b']] as $i => $pair) {
         ],
         'relations' => [['stableid' => 'r1', 'sourceid' => 'n1', 'targetid' => 'n2', 'label' => 'includes']],
     ]);
-    $DB->insert_record('vimigallery_item', (object) [
+    $talkitem = $DB->insert_record('vimigallery_item', (object) [
         'galleryid' => $galleryid,
         'sortorder' => $i,
         'visible' => 1,
@@ -143,6 +143,12 @@ foreach ([['Water cycle', 'a'], ['Food web', 'b']] as $i => $pair) {
         'timecreated' => $now,
     ]);
 }
+
+// The second map has been talked about for long: more than a page shows at once.
+$DB->insert_records('vimigallery_comment', array_map(static fn(int $number): stdClass => (object) [
+    'galleryid' => $galleryid, 'itemid' => $talkitem, 'userid' => $teacher->id, 'content' => "Old comment no. $number <b>",
+    'format' => FORMAT_PLAIN, 'timecreated' => $now - DAYSECS + $number, 'timemodified' => $now - DAYSECS + $number,
+], range(1, 120)));
 
 // A second gallery holding one map in exactly the shape a submitted snapshot
 // has, for the display story: the positions decoded under "layout" in the v1
@@ -575,6 +581,7 @@ echo "export VIMIGALLERY_GROUP_A='{$groups['A']}'\n";
 echo "export VIMIGALLERY_TUTOR='{$tutor->username}'\n";
 echo "export VIMIGALLERY_TUTOR_PASS='Vimi!gal_U1'\n";
 echo "export VIMIGALLERY_CMID='{$cmid}'\n";
+echo "export VIMIGALLERY_TALK_ITEM='{$talkitem}'\n";
 echo "export VIMIGALLERY_TEACHER='{$teacher->username}'\n";
 echo "export VIMIGALLERY_TEACHER_PASS='Vimi!gal_T1'\n";
 echo "export VIMIGALLERY_TEACHER_NAME='Tay Teacher'\n";

@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Añadir comentario';
+$string['allcomments'] = 'Mostrar todos los {$a} comentarios';
 $string['allowcomments'] = 'Permitir comentarios en los mapas';
 $string['allowcomments_help'] = 'Cuando está activado, los estudiantes con el permiso de comentar pueden comentar cada mapa de la galería.';
 $string['arrange'] = 'Organizar mapas';

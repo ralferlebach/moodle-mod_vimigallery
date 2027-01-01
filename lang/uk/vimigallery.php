@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Додати коментар';
+$string['allcomments'] = 'Показати всі коментарі ({$a})';
 $string['allowcomments'] = 'Дозволити коментарі до карт';
 $string['allowcomments_help'] = 'Коли ввімкнено, студенти з правом коментування можуть коментувати кожну карту в галереї.';
 $string['arrange'] = 'Упорядкувати карти';

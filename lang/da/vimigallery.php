@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Tilføj kommentar';
+$string['allcomments'] = 'Vis alle {$a} kommentarer';
 $string['allowcomments'] = 'Tillad kommentarer på kort';
 $string['allowcomments_help'] = 'Når dette er aktiveret, kan studerende med kommentarrettigheden kommentere på hvert kort i galleriet.';
 $string['arrange'] = 'Arranger kort';

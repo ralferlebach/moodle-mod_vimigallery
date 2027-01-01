@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = '댓글 추가';
+$string['allcomments'] = '{$a}개의 댓글 모두 보기';
 $string['allowcomments'] = '맵에 댓글 허용';
 $string['allowcomments_help'] = '활성화하면 댓글 권한이 있는 학습자가 갤러리의 각 맵에 댓글을 달 수 있습니다.';
 $string['arrange'] = '맵 정렬';

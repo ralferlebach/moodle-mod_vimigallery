@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'コメントを追加';
+$string['allcomments'] = '{$a}件のコメントをすべて表示';
 $string['allowcomments'] = 'マップへのコメントを許可';
 $string['allowcomments_help'] = '有効にすると、コメント権限を持つ受講者がギャラリー内の各マップにコメントできます。';
 $string['arrange'] = 'マップを整理';

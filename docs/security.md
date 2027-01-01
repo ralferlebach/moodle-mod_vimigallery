@@ -37,7 +37,7 @@ Likely threats, and what stands against them
 | A foreign page makes a teacher change something | POST and session key | `arrange.php` | `pages_test` |
 | Two people arrange or refresh at once | one lock per gallery, one transaction | `lib.php` | `source_limit_test`, `curation_test`, `pages_test` |
 | Very large sources | at most 200 maps on a page, only one is read at a time, whatever the source | `source_interface::MAX_ITEMS`, `map_table` | `source_limit_test` |
-| Very many or long comments | a limit for each person in a gallery, and comments on hidden maps are not read | `classes/local/comment_service.php` | `post_comment_test` |
+| Very many or long comments | a limit for each person in a gallery. Also of comments from before that limit, or from a backup, a page reads only the latest 50 on each map and 500,000 characters altogether | `classes/local/comment_service.php` | `post_comment_test`, `old_comments_test` |
 | Two large maps to compare | mod_vimipad compares each pair of labels once | `classes/output/compare.php` | `scorer_test` there |
 | Personal data left behind | copies carry the id of the learner, also through a backup; privacy provider and reset delete them | `classes/privacy/`, `backup/` | `privacy_test`, `backup_restore_test` |
 
@@ -49,7 +49,7 @@ Remaining risks
 
 Comparing two maps of the largest size allowed, 1000 concepts each, takes the server some seconds. The comparison is off by default.
 
-Many people who agree to do so can still make a page large with comments. The comments of a gallery can be switched off.
+The privacy export of one person reads all of their comments at once, because it has to be complete. It runs in the background.
 
 When a teacher makes or refreshes copies, all maps of the source are read at once.
 

@@ -98,7 +98,7 @@ Quick start
 
 1. You need a course with a ViMi Pad activity in which somebody has handed in a map, or a map that was exported as a file.
 2. Add the activity "ViMi Gallery" to the course. Choose the ViMi Pad activity as the source and the submissions as what is shown, or upload the file.
-3. Save and open it. Turn the pages with the arrows. With comments switched on, readers can write below each map, up to 1000 comments and 200,000 characters for each person in a gallery.
+3. Save and open it. Turn the pages with the arrows. With comments switched on, readers can write below each map, up to 1000 comments and 200,000 characters for each person in a gallery. The album shows the latest 50 comments on each map, or fewer if they are very long, and leads to the page with all of them.
 
 
 Usage & Settings

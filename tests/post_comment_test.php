@@ -221,6 +221,7 @@ final class post_comment_test extends \advanced_testcase {
         post_comment::execute((int) $cm->id, $ids[1], 'About the dog');
         $DB->set_field('vimigallery_item', 'visible', 0, ['id' => $ids[1]]);
         $this->assertSame([$ids[0]], array_keys(comment_service::get_for_items([$ids[0]])));
+        $this->assertSame([], comment_service::get_for_items([]));
         $PAGE->set_url('/mod/vimigallery/view.php', ['id' => $cm->id]);
         $page = $PAGE->get_renderer('mod_vimigallery')->render(new \mod_vimigallery\output\gallery(\cm_info::create($cm)));
         $this->assertStringContainsString('About the cat', $page);

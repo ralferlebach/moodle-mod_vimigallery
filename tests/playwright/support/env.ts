@@ -38,6 +38,8 @@ export interface GalleryEnv {
     course: string;
     groupB: string;
     planCmid: string;
+    /** The map with more comments than a page shows. */
+    talkItem: string;
     planItems: string[];
     /** The live gallery of answers in a quiz, or '' without the question type; its maps; group A, and its tutor. */
     answersCmid: string;
@@ -87,6 +89,7 @@ export function readEnv(): GalleryEnv {
         course: need('VIMIGALLERY_COURSE'),
         groupB: need('VIMIGALLERY_GROUP_B'),
         planCmid: need('VIMIGALLERY_PLAN_CMID'),
+        talkItem: need('VIMIGALLERY_TALK_ITEM'),
         planItems: need('VIMIGALLERY_PLAN_ITEMS').split(','),
         answersCmid: process.env.VIMIGALLERY_ANSWERS_CMID ?? '',
         answers: (process.env.VIMIGALLERY_ANSWERS ?? '').split(','),

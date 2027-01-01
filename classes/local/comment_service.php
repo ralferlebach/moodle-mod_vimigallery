@@ -28,13 +28,18 @@ class comment_service {
     public const MAX_LENGTH = 20000;
 
     /**
-     * @var int The most comments of one person in a gallery. A page shows all comments on its maps, so without
-     *     a bound one person could make it too large for everybody.
+     * @var int The most comments of one person in a gallery, so that nobody drowns what the others say.
      */
     public const MAX_COMMENTS = 1000;
 
     /** @var int The most characters in all comments of one person in a gallery. */
     public const MAX_CHARACTERS = 200000;
+
+    /** @var int The most comments on one map that a page reads. */
+    public const PER_MAP = 50;
+
+    /** @var int The most characters in all comments that the page of a gallery reads. */
+    public const PER_PAGE_CHARACTERS = 500000;
 
     /**
      * Store a comment on a map and refresh completion for the author.
@@ -95,12 +100,7 @@ class comment_service {
         // The item must belong to this gallery and be one the reader can see:
         // a hidden item has been curated away, so it must not collect comments
         // even if someone knows its id.
-        $item = $DB->get_record('vimigallery_item', [
-            'id' => $itemid,
-            'galleryid' => $cm->instance,
-            'visible' => 1,
-        ]);
-        if (!$item || !(new \mod_vimigallery\output\gallery(\cm_info::create($cm)))->may_open($item, $userid)) {
+        if ((new \mod_vimigallery\output\gallery(\cm_info::create($cm)))->get_stored($itemid, $userid) === null) {
             return 'invaliditem';
         }
         $sofar = $DB->get_record_sql(
@@ -131,51 +131,100 @@ class comment_service {
     }
 
     /**
-     * The comments on a map, oldest first, with author display names.
+     * The latest comments on some maps, grouped by map, and how many there are of each.
      *
-     * @param int $itemid The map id.
-     * @return \stdClass[] Comments, each with authorname added.
-     */
-    public static function get_for_item(int $itemid): array {
-        global $DB;
-
-        $comments = $DB->get_records('vimigallery_comment', ['itemid' => $itemid], 'timecreated ASC, id ASC');
-        if (empty($comments)) {
-            return [];
-        }
-        $names = self::author_names(array_map(fn($c) => (int) $c->userid, $comments));
-        foreach ($comments as $comment) {
-            $comment->authorname = $names[(int) $comment->userid] ?? '';
-        }
-        return array_values($comments);
-    }
-
-    /**
-     * All comments on some maps, grouped by map.
-     *
-     * Loading them per item would cost two queries per slide (comments plus the
-     * authors), so a gallery page would scale with the number of maps. This does
-     * it in two queries for the whole page. It takes the maps that are shown, so that
-     * comments on a hidden one cost nothing.
+     * What is read has a bound, however many there are: the limits for writing came later than
+     * the comments, and a backup can bring any number. The latest comment of each map comes
+     * first, then the second one of each, until there are enough. The others are on a page of
+     * their own, see {@see comment_service::get_page()}. All of this takes a few queries for the
+     * whole page. It takes the maps that are shown, so that comments on a hidden one cost nothing.
      *
      * @param int[] $itemids The maps.
-     * @return array Map of itemid => list of comments (each with authorname).
+     * @return \stdClass[] By map: 'total', the number of comments, and 'comments', the latest ones,
+     *     oldest first and each with authorname. A map without any is not in it.
      */
     public static function get_for_items(array $itemids): array {
         global $DB;
 
-        $comments = $DB->get_records_list('vimigallery_comment', 'itemid', $itemids, 'timecreated ASC, id ASC');
-        if (empty($comments)) {
+        if ($itemids === []) {
             return [];
         }
-        $names = self::author_names(array_map(fn($c) => (int) $c->userid, $comments));
+        [$insql, $params] = $DB->get_in_or_equal($itemids);
+        $maps = $DB->get_records_sql(
+            "SELECT itemid, COUNT(1) AS total FROM {vimigallery_comment} WHERE itemid $insql GROUP BY itemid",
+            $params
+        );
+        if (empty($maps)) {
+            return [];
+        }
+        $latest = $DB->get_records_sql(
+            'SELECT c.id, ' . $DB->sql_length('c.content') . " AS characters
+               FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY itemid ORDER BY timecreated DESC, id DESC) AS place
+                       FROM {vimigallery_comment}
+                      WHERE itemid $insql) ranked
+               JOIN {vimigallery_comment} c ON c.id = ranked.id
+              WHERE ranked.place <= ?
+           ORDER BY ranked.place, c.id",
+            [...$params, self::PER_MAP]
+        );
+        $ids = [];
+        $room = self::PER_PAGE_CHARACTERS;
+        foreach ($latest as $comment) {
+            $room -= min((int) $comment->characters, self::MAX_LENGTH);
+            if ($room < 0) {
+                break;
+            }
+            $ids[] = (int) $comment->id;
+        }
 
-        $grouped = [];
+        foreach ($maps as $map) {
+            $map->total = (int) $map->total;
+            $map->comments = [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_QM, 'param', true, 0);
+        foreach (self::read("id $insql", $params) as $comment) {
+            $maps[$comment->itemid]->comments[] = $comment;
+        }
+        return $maps;
+    }
+
+    /**
+     * Some of the comments on a map, oldest first.
+     *
+     * @param int $itemid The map.
+     * @param int $page The page, counting from 0.
+     * @return \stdClass[] Up to PER_MAP comments, each with authorname.
+     */
+    public static function get_page(int $itemid, int $page): array {
+        return self::read('itemid = ?', [$itemid], $page * self::PER_MAP, self::PER_MAP);
+    }
+
+    /**
+     * Read comments with their authors, oldest first.
+     *
+     * @param string $select The condition.
+     * @param array $params Its parameters.
+     * @param int $from How many to leave out.
+     * @param int $limit How many to read at most, or 0 for all.
+     * @return \stdClass[] The comments, each with authorname. None is longer than one may be, wherever it is from.
+     */
+    private static function read(string $select, array $params, int $from = 0, int $limit = 0): array {
+        global $DB;
+
+        $comments = array_values($DB->get_records_select(
+            'vimigallery_comment',
+            $select,
+            $params,
+            'timecreated ASC, id ASC',
+            'id, itemid, userid, timecreated, ' . $DB->sql_substr('content', 1, self::MAX_LENGTH) . ' AS content',
+            $from,
+            $limit
+        ));
+        $names = self::author_names(array_column($comments, 'userid'));
         foreach ($comments as $comment) {
             $comment->authorname = $names[(int) $comment->userid] ?? '';
-            $grouped[(int) $comment->itemid][] = $comment;
         }
-        return $grouped;
+        return $comments;
     }
 
     /**

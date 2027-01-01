@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'Opmerking toevoegen';
+$string['allcomments'] = 'Alle {$a} opmerkingen weergeven';
 $string['allowcomments'] = 'Opmerkingen op kaarten toestaan';
 $string['allowcomments_help'] = 'Indien ingeschakeld kunnen deelnemers met de opmerkingsrechten op elke kaart in de galerij reageren.';
 $string['arrange'] = 'Kaarten ordenen';

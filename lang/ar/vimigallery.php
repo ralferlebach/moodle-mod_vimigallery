@@ -28,6 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addcomment'] = 'إضافة تعليق';
+$string['allcomments'] = 'عرض جميع التعليقات ({$a})';
 $string['allowcomments'] = 'السماح بالتعليقات على الخرائط';
 $string['allowcomments_help'] = 'عند التفعيل، يمكن للمتعلمين الذين يملكون صلاحية التعليق التعليق على كل خريطة في المعرض.';
 $string['arrange'] = 'ترتيب الخرائط';
