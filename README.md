@@ -32,18 +32,6 @@ Requirements
 
 This plugin requires Moodle 4.5 and supports Moodle 4.5 to 5.3, the range declared as `$plugin->supported` in version.php.
 
-These combinations are tested automatically for every release:
-
-| Moodle | PHP | Database |
-|---|---|---|
-| 4.5 | 8.2, 8.3 | MariaDB, PostgreSQL |
-| 5.0 | 8.2, 8.3 | PostgreSQL, MariaDB |
-| 5.1 | 8.3 | PostgreSQL, MariaDB |
-| 5.2 | 8.3 | PostgreSQL |
-| 5.3 | 8.3 | PostgreSQL |
-
-Other PHP versions that your Moodle release accepts may work, but are not tested here.
-
 It also requires the ViMi Pad activity, declared as a dependency in version.php. Install both from the same release:
 every build pins the activity build it was tested against:
 
@@ -78,19 +66,6 @@ Install the plugin like any other plugin to folder
 /mod/vimigallery
 
 See http://docs.moodle.org/en/Installing_plugins for details on installing Moodle plugins
-
-Verifying a download
---------------------
-
-Next to the ZIP every release has its SHA-256 checksum and, from 1.2.0 on, a signed statement about which commit
-and which workflow it was built from. GitHub signs it by means of Sigstore, so there is no key to download. With the
-command line tool of GitHub:
-
-`gh attestation verify moodle-mod_vimigallery-<version>.zip --repo ralferlebach/moodle-mod_vimigallery`
-
-The command fails if the file was changed or was not built by the pipeline of this repository. Without
-the tool, `sha256sum -c moodle-mod_vimigallery-<version>.zip.sha256` tells whether the file has arrived complete.
-
 
 
 Quick start
@@ -201,7 +176,8 @@ It should also work with Boost child themes, including Moodle Core's Classic the
 Plugin repositories
 -------------------
 
-This plugin is not published in the Moodle plugins repository.
+Releases are published in the Moodle Marketplace:
+https://marketplace.moodle.com/plugins/mod_vimigallery
 
 The latest development version can be found on Github:
 https://github.com/ralferlebach/moodle-mod_vimigallery
